@@ -183,7 +183,7 @@ function simulate(ballMph,launchDeg,spin,dirDeg){
  const m=0.0459,r=0.02135,A=Math.PI*r*r,rho=1.2,dt=0.01,pts=[];let apex=0,t=0;
  const w=spin*2*Math.PI/60;
  while(y>=0&&t<12){
-  const v=Math.hypot(vx,vy,vz),S=r*w/v,Cd=0.21+0.18*S,Cl=Math.min(0.32,1.1*S);
+  const v=Math.hypot(vx,vy,vz),S=r*w/v,Cd=0.19+0.45*S,Cl=Math.min(0.3,1.2*S);
   const k=0.5*rho*A*v/m;
   vx+=(-k*Cd*vx)*dt; vz+=(-k*Cd*vz)*dt; vy+=(-9.81-k*Cd*vy+k*Cl*Math.hypot(vx,vz))*dt;
   x+=vx*dt;y+=vy*dt;z+=vz*dt;t+=dt;apex=Math.max(apex,y);
