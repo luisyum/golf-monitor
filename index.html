@@ -97,6 +97,7 @@ th{color:var(--mut);font-weight:600}
   <div class="row">
     <label>Palo<select id="club"></select></label>
     <label>Modo<select id="mode"><option value="ball">Con pelota (rastreo de bola)</option><option value="noball">Sin pelota (solo swing)</option></select></label>
+    <label>Unidades<select id="unit"><option value="yd">Yardas</option><option value="m">Metros</option></select></label>
     <label>Vista<select id="view"><option value="field">Detrás del golfista</option><option value="aerial">Vista aérea (dron)</option><option value="screen">Campo 3D + pantalla con tu cámara</option><option value="ar">Cámara + vuelo 3D (realidad aumentada)</option></select></label>
     <label>Lugar<select id="env"><option value="range">Driving range</option><option value="net">Red de práctica (net en casa)</option><option value="indoor">Interior sin red (solo swing)</option></select></label>
     <label>Distancia cámara–bola (m)<input type="number" id="dist" value="2" min="0.5" max="6" step="0.1"></label>
@@ -147,6 +148,8 @@ th{color:var(--mut);font-weight:600}
 {
 const $=s=>document.querySelector(s);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const YD=0.9144;let UNIT=(()=>{try{return localStorage.getItem('gm_unit')||'yd'}catch(e){return 'yd'}})();
+const L=m=>UNIT==='yd'?m/YD:m,u=()=>UNIT==='yd'?'yd':'m',F=(m,d=0)=>L(m).toFixed(d)+' '+u();window.GMU={L,u};
 const store={get(k,d){try{return JSON.parse(localStorage.getItem('gm_'+k))??d}catch(e){return d}},set(k,v){try{localStorage.setItem('gm_'+k,JSON.stringify(v))}catch(e){}}};
 
 /* ---------- Datos ---------- */
@@ -161,16 +164,16 @@ const CLUBS=[
  {id:'LW',n:'Lob wedge',smash:1.12,launch:38,spin:10500,loft:60}
 ];
 const COURSES=[
- {id:'range',n:'Driving range',d:'Campo abierto con banderas cada 50 m y greens objetivo.',sky:['#5fb0e8','#cbe8f5'],grass:['#3f9b4b','#358a41'],targets:[[50,-8],[100,6],[150,-4],[200,8],[250,0]],trees:true,water:null},
- {id:'chip',n:'Zona de chipping',d:'Green ondulado con banderas a 10, 20 y 30 m, bunker al frente.',sky:['#7cc3ea','#e2f2fa'],grass:['#4daa55','#44994b'],targets:[[10,-2],[20,3],[30,-1]],trees:true,bunker:[16,-6,4],water:null},
- {id:'island',n:'Green isla',d:'Par 3 de 130 m sobre agua. Fallar es mojarse.',sky:['#f6a35c','#ffe2b8'],grass:['#3c9447','#347f3d'],targets:[[130,0]],trees:true,water:[60,170]},
- {id:'indoor',n:'Simulador interior',d:'Estudio nocturno con pantalla: ideal con red o sin pelota.',sky:['#0b1530','#22305a'],grass:['#1f6b3a','#1a5b31'],targets:[[100,0],[175,0],[230,0]],trees:false,water:null,night:true}
+ {id:'range',n:'Driving range',d:'Campo abierto con banderas cada 50 yardas y greens objetivo.',sky:['#5fb0e8','#cbe8f5'],grass:['#3f9b4b','#358a41'],targets:[[50,-8],[100,6],[150,-4],[200,8],[250,0]].map(([d,z])=>[d*YD,z]),trees:true,water:null},
+ {id:'chip',n:'Zona de chipping',d:'Green ondulado con banderas a 10, 20 y 30 yardas, bunker al frente.',sky:['#7cc3ea','#e2f2fa'],grass:['#4daa55','#44994b'],targets:[[10,-2],[20,3],[30,-1]].map(([d,z])=>[d*YD,z]),trees:true,bunker:[16,-6,4],water:null},
+ {id:'island',n:'Green isla',d:'Par 3 de 140 yardas sobre agua. Fallar es mojarse.',sky:['#f6a35c','#ffe2b8'],grass:['#3c9447','#347f3d'],targets:[[140*YD,0]],trees:true,water:[60,170]},
+ {id:'indoor',n:'Simulador interior',d:'Estudio nocturno con pantalla: ideal con red o sin pelota.',sky:['#0b1530','#22305a'],grass:['#1f6b3a','#1a5b31'],targets:[[100,0],[175,0],[250,0]].map(([d,z])=>[d*YD,z]),trees:false,water:null,night:true}
 ];
 const GAMES=[
  {id:'free',n:'Práctica libre',d:'Golpea y mira los números de cada tiro.'},
- {id:'pin',n:'Más cerca del hoyo',d:'Bandera aleatoria; gana quien deje la bola más cerca. Puntos: 10 a <2 m, 5 a <5 m, 2 a <10 m.'},
+ {id:'pin',n:'Más cerca del hoyo',d:'Bandera aleatoria; gana quien deje la bola más cerca. Puntos: 10 a <2 yd, 5 a <5 yd, 2 a <10 yd.'},
  {id:'target',n:'Diana de distancia',d:'Anillos en un green: 25 / 15 / 10 / 5 puntos según la distancia al centro.'},
- {id:'ladder',n:'Escalera de chipping',d:'Bolas a 10, 20 y 30 m en orden. Avanza solo si dejas la bola a menos de 3 m.'},
+ {id:'ladder',n:'Escalera de chipping',d:'Bolas a 10, 20 y 30 yardas en orden. Avanza solo si dejas la bola a menos de 3 yardas.'},
  {id:'speed',n:'Reto de velocidad',d:'Sin pelota: el swing más rápido suma. Perfecto en casa.'},
  {id:'tempo',n:'Ritmo 3:1',d:'Los grandes tienen backswing 3 veces más largo que el downswing. Puntos por acercarte a 3.0.'}
 ];
@@ -228,7 +231,7 @@ function draw(trail){
  if(c.water){const[,y0]=proj(c.water[0],0,0),[,y1]=proj(c.water[1],0,0);const wg=ctx.createLinearGradient(0,y1,0,y0);wg.addColorStop(0,'#2f7fb8');wg.addColorStop(1,'#1d5f96');ctx.fillStyle=wg;ctx.fillRect(0,y1,W,y0-y1);ctx.strokeStyle='#ffffff44';for(let i=0;i<14;i++){const y=y1+(y0-y1)*i/14;ctx.beginPath();ctx.moveTo(W*(i*.13%1),y);ctx.lineTo(W*(i*.13%1)+30,y);ctx.stroke()}}
  // marcas de distancia
  ctx.font='600 13px Barlow';ctx.textAlign='center';
- for(let d=50;d<=300;d+=50){const[a,b]=proj(d,0,-24);ctx.fillStyle='#ffffffcc';ctx.fillText(d+' m',a,b);const[e,f]=proj(d,0,24);ctx.fillText(d+' m',e,f)}
+ for(let d=50;d<=300;d+=50){const[a,b]=proj(d,0,-24);ctx.fillStyle='#ffffffcc';ctx.fillText(Math.round(L(d))+' '+u(),a,b);const[e,f]=proj(d,0,24);ctx.fillText(Math.round(L(d))+' '+u(),e,f)}
  if(c.trees){for(let i=0;i<14;i++){const d=40+i*22;[-30,32].forEach((s,j)=>{const[a,b,f]=proj(d,0,s+((i*7+j*5)%9));drawTree(a,b,f*6,c.night)})}}
  if(c.bunker)ellipseAt(c.bunker[0],c.bunker[1],c.bunker[2],'#e8d39a');
  const tg=state.target?[state.target]:c.targets;
@@ -270,21 +273,21 @@ function registerShot(m){
 }
 function score(sh,m){
  const g=state.game,land=[sh.land[0]+sh.roll,sh.side];
- const d=state.target?Math.hypot(land[0]-state.target[0],land[1]-state.target[1]):0;
- if(g==='pin'){const pts=d<2?10:d<5?5:d<10?2:0;return{pts,msg:`A ${d.toFixed(1)} m del hoyo · +${pts}`}}
- if(g==='target'){const pts=d<2?25:d<5?15:d<9?10:d<14?5:0;return{pts,msg:`${d.toFixed(1)} m del centro · +${pts}`}}
- if(g==='ladder'){const ok=d<3;const pts=ok?10*(state.ladder+1):0;if(ok){state.ladder=(state.ladder+1)%3}newTarget();return{pts,msg:ok?`¡Bien! a ${d.toFixed(1)} m · siguiente: ${state.target[0]} m`:`A ${d.toFixed(1)} m, repite ${state.target[0]} m`}}
+ const d=state.target?Math.hypot(land[0]-state.target[0],land[1]-state.target[1])/YD:0,D=x=>F(x*YD,1);
+ if(g==='pin'){const pts=d<2?10:d<5?5:d<10?2:0;return{pts,msg:`A ${D(d)} del hoyo · +${pts}`}}
+ if(g==='target'){const pts=d<2?25:d<5?15:d<9?10:d<14?5:0;return{pts,msg:`${D(d)} del centro · +${pts}`}}
+ if(g==='ladder'){const ok=d<3;const pts=ok?10*(state.ladder+1):0;if(ok){state.ladder=(state.ladder+1)%3}newTarget();return{pts,msg:ok?`¡Bien! a ${D(d)} · siguiente: ${F(state.target[0])}`:`A ${D(d)}, repite ${F(state.target[0])}`}}
  if(g==='speed'){const pts=Math.round(m.clubMph/10);return{pts,msg:`Swing a ${m.clubMph.toFixed(0)} mph · +${pts}`}}
  if(g==='tempo'){if(!m.tempo)return{pts:0,msg:'Ritmo: usa la cámara para medirlo'};const e=Math.abs(m.tempo-3);const pts=e<.25?10:e<.5?6:e<1?3:0;return{pts,msg:`Ritmo ${m.tempo.toFixed(1)}:1 · +${pts}`}}
- return{pts:0,msg:`Carry ${sh.carry.toFixed(0)} m · total ${sh.total.toFixed(0)} m`};
+ return{pts:0,msg:`Carry ${F(sh.carry)} · total ${F(sh.total)}`};
 }
 function showStats(r,sh,m){
- const items=[['Vel. palo',r.clubMph.toFixed(0),'mph'],['Vel. bola',r.ballMph.toFixed(0),'mph'],['Ángulo salida',r.launch.toFixed(1),'°'],['Carry',sh.carry.toFixed(0),'m'],['Total',sh.total.toFixed(0),'m'],['Altura máx.',sh.apex.toFixed(0),'m'],['Desvío',(sh.side>=0?'D ':'I ')+Math.abs(sh.side).toFixed(0),'m'],['Tiempo vuelo',sh.time.toFixed(1),'s']];
+ const items=[['Vel. palo',r.clubMph.toFixed(0),'mph'],['Vel. bola',r.ballMph.toFixed(0),'mph'],['Ángulo salida',r.launch.toFixed(1),'°'],['Carry',L(sh.carry).toFixed(0),u()],['Total',L(sh.total).toFixed(0),u()],['Altura máx.',L(sh.apex).toFixed(0),u()],['Desvío',(sh.side>=0?'D ':'I ')+L(Math.abs(sh.side)).toFixed(0),u()],['Tiempo vuelo',sh.time.toFixed(1),'s']];
  if(m.tempo)items.push(['Ritmo',m.tempo.toFixed(1),': 1']);
  $('#stats').innerHTML=items.map(([a,b,u])=>`<div class="stat"><small>${a}</small><b>${b}<i>${u}</i></b></div>`).join('');
- $('#hudCarry').textContent=sh.carry.toFixed(0)+' m';$('#hudSub').textContent=`Total ${sh.total.toFixed(0)} m · ${r.ballMph.toFixed(0)} mph · ${r.launch.toFixed(0)}°`;
+ $('#hudCarry').textContent=F(sh.carry);$('#hudSub').textContent=`Total ${F(sh.total)} · ${r.ballMph.toFixed(0)} mph · ${r.launch.toFixed(0)}°`;
 }
-function renderHist(){$('#hist tbody').innerHTML=state.hist.slice(0,30).map(r=>`<tr><td>${esc(r.pl)}</td><td>${esc(r.club)}</td><td>${r.clubMph.toFixed(0)}</td><td>${r.ballMph.toFixed(0)}</td><td>${r.launch.toFixed(1)}°</td><td>${r.carry.toFixed(0)} m</td><td>${r.total.toFixed(0)} m</td><td>${r.pts}</td></tr>`).join('')}
+function renderHist(){$('#hist tbody').innerHTML=state.hist.slice(0,30).map(r=>`<tr><td>${esc(r.pl)}</td><td>${esc(r.club)}</td><td>${r.clubMph.toFixed(0)}</td><td>${r.ballMph.toFixed(0)}</td><td>${r.launch.toFixed(1)}°</td><td>${F(r.carry)}</td><td>${F(r.total)}</td><td>${r.pts}</td></tr>`).join('')}
 
 /* ---------- Cámara y análisis de movimiento ---------- */
 const vid=$('#vid'),ov=$('#ov'),octx=ov.getContext('2d');
@@ -365,10 +368,10 @@ function newTarget(silent){
  const g=state.game;
  if(g==='pin'){const c=course();const base=c.targets[Math.floor(Math.random()*c.targets.length)];state.target=[Math.round(base[0]*(.85+Math.random()*.3)),Math.round((Math.random()-.5)*10)]}
  else if(g==='target'){state.target=[Math.round(club().launch>25?40:60+Math.random()*90),0]}
- else if(g==='ladder'){state.target=[[10,20,30][state.ladder],0]}
+ else if(g==='ladder'){state.target=[[10,20,30][state.ladder]*YD,0]}
  else state.target=null;
  const name=GAMES.find(x=>x.id===g).n;
- $('#hudGame').textContent=`${name} · ${course().n}`+(state.target?` · bandera a ${state.target[0]} m`:'');
+ $('#hudGame').textContent=`${name} · ${course().n}`+(state.target?` · bandera a ${F(state.target[0])}`:'');
  if(!silent)$('#banner').textContent=GAMES.find(x=>x.id===g).d;
  draw();
 }
@@ -379,7 +382,7 @@ $('#gameList').onclick=e=>{const id=e.target.dataset.g;if(!id)return;state.game=
 function renderCourses(){$('#courseList').innerHTML=COURSES.map(c=>`<div class="card ${c.id===state.course?'sel':''}"><h3>${c.n}</h3><p>${c.d}</p><button class="pri" data-c="${c.id}">Usar</button></div>`).join('')}
 $('#courseList').onclick=e=>{const id=e.target.dataset.c;if(!id)return;state.course=id;if(id==='indoor')$('#env').value='net';renderCourses();show('monitor');newTarget()};
 function renderPlayers(){
- $('#pTable').innerHTML=state.players.map((p,i)=>`<tr><td>${i===state.turn?'▶ ':''}${esc(p.n)}</td><td>${p.shots}</td><td>${p.pts}</td><td>${p.best.toFixed(0)} m</td><td>${state.players.length>1?`<button data-del="${i}">Quitar</button>`:''}</td></tr>`).join('');
+ $('#pTable').innerHTML=state.players.map((p,i)=>`<tr><td>${i===state.turn?'▶ ':''}${esc(p.n)}</td><td>${p.shots}</td><td>${p.pts}</td><td>${F(p.best)}</td><td>${state.players.length>1?`<button data-del="${i}">Quitar</button>`:''}</td></tr>`).join('');
  $('#turnTag').textContent='Turno: '+state.players[state.turn].n;
 }
 $('#addP').onclick=()=>{const n=$('#pName').value.trim()||('Jugador '+(state.players.length+1));state.players.push({n,shots:0,pts:0,best:0});$('#pName').value='';store.set('players',state.players);renderPlayers()};
@@ -388,6 +391,7 @@ $('#resetScores').onclick=()=>{state.players.forEach(p=>{p.shots=0;p.pts=0;p.bes
 function show(t){document.querySelectorAll('main>section').forEach(s=>s.hidden=s.id!==t);document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.t===t));if(t==='monitor')requestAnimationFrame(size)}
 $('#tabs').onclick=e=>{if(e.target.dataset.t)show(e.target.dataset.t)};
 
+$('#unit').value=UNIT;$('#unit').onchange=()=>{UNIT=$('#unit').value;try{localStorage.setItem('gm_unit',UNIT)}catch(e){}renderHist();renderPlayers();newTarget(true);if(lastShot&&state.hist[0])showStats(state.hist[0],lastShot,state.hist[0])};
 $('#view').onchange=()=>window.GM3D&&GM3D.setView($('#view').value);
 addEventListener('gm3d',()=>{GM3D.setView($('#view').value);draw();if(vid.srcObject||vid.src)GM3D.setVideo(vid)});
 renderGames();renderCourses();renderPlayers();newTarget(true);size();
@@ -439,7 +443,7 @@ function build(c,target,game){
  const tg=target?[target]:c.targets;
  tg.forEach(([d,s])=>{const big=game==='target'&&target;const gr=disc(big?14:(d<40?5:9),0x6fd06f,.05);gr.position.copy(P(d,.05,s));world.add(gr);
   if(big)[[9,0xffffff],[5,0xffd23f],[2,0xff4b3e]].forEach(([r,col],i)=>{const k=disc(r,col,.06+i*.01);k.position.copy(P(d,.06+i*.01,s));world.add(k)});world.add(flag(d,s))});
- for(let d=50;d<=300;d+=50)[-26,26].forEach(s=>{const l=label(d+' m');l.position.copy(P(d,1.8,s));world.add(l)});
+ const U=window.GMU.u(),k=U==='yd'?0.9144:1;for(let n=50;n<=300;n+=50)[-26,26].forEach(s=>{const l=label(n+' '+U);l.position.copy(P(n*k,1.8,s));world.add(l)});
  if(c.trees){const n=40,tr=new THREE.InstancedMesh(trunkG,new THREE.MeshStandardMaterial({color:0x4a3420}),n),cr=new THREE.InstancedMesh(crownG,new THREE.MeshStandardMaterial({color:night?0x163a22:0x2f7a35,flatShading:true}),n);const o=new THREE.Object3D();
   for(let i=0;i<n;i++){const side=i%2?1:-1,d=20+(i>>1)*15,s=side*(34+(i*7%11)),k=.8+(i*13%7)/10;o.position.copy(P(d,1.5*k,s));o.scale.setScalar(k);o.updateMatrix();tr.setMatrixAt(i,o.matrix);o.position.y=4.2*k;o.updateMatrix();cr.setMatrixAt(i,o.matrix)}
   tr.castShadow=cr.castShadow=true;world.add(tr,cr)}
@@ -455,7 +459,7 @@ cam.position.copy(camGoal);
 function applyView(){world.visible=view!=='ar';S.background=view==='ar'&&vtex?vtex:(sky.visible?null:S.background);sky.visible=view!=='ar'&&!(lastC&&lastC.night);if(screen){screen.visible=view==='screen';screen.material.map=vtex;screen.material.color.set(vtex?0xffffff:0x111111);screen.material.needsUpdate=true}}
 let lastC=null,lastKey='';
 window.GM3D={
- update(st,c){const key=c.id+'|'+st.game+'|'+(st.target||'');if(key!==lastKey){lastKey=key;lastC=c;build(c,st.target,st.game);applyView()}},
+ update(st,c){const key=c.id+'|'+st.game+'|'+(st.target||'')+'|'+window.GMU.u();if(key!==lastKey){lastKey=key;lastC=c;build(c,st.target,st.game);applyView()}},
  setVideo(v){vtex=v?new THREE.VideoTexture(v):null;if(vtex)vtex.colorSpace=THREE.SRGBColorSpace;applyView()},
  setView(v){view=v;applyView();const m=document.querySelector('#miniLbl');m.style.display=(v==='aerial'||v==='ar')?'none':'';},
  shot(sh,done){
