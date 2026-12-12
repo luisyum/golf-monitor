@@ -28,8 +28,11 @@ main{max-width:1240px;margin:auto;padding:0 16px 40px}
 section[hidden]{display:none}
 .stage{position:relative;border-radius:18px;overflow:hidden;background:#000;aspect-ratio:16/10}
 #range{width:100%;height:100%;display:block}
-.cam{position:absolute;right:10px;top:10px;width:34%;aspect-ratio:4/3;border-radius:12px;overflow:hidden;border:2px solid #ffffff55;background:#000;display:none}
-.cam.show{display:block}
+.pro{display:grid;gap:10px;grid-template-columns:minmax(0,1fr)}@media(min-width:820px){.pro{grid-template-columns:minmax(0,1fr) minmax(0,1.5fr)}.pro .stage,.pro .cam{aspect-ratio:auto;height:min(62vh,560px)}}
+.cam{position:relative;aspect-ratio:16/10;border-radius:18px;overflow:hidden;background:radial-gradient(circle at 50% 40%,#173f30,#03140d);border:1px solid #ffffff1a}
+.cam .ph{position:absolute;inset:0;display:grid;place-content:center;text-align:center;color:var(--mut);font-size:15px;padding:20px;gap:6px}.cam .ph b{font-family:"Barlow Condensed";font-size:24px;color:var(--ink)}.cam.show .ph{display:none}
+.tag{position:absolute;left:10px;top:10px;z-index:2;background:#000a;border-radius:99px;padding:3px 10px;font-size:13px;font-weight:600;display:flex;gap:6px;align-items:center}.tag i{width:8px;height:8px;border-radius:50%;background:#777}.cam.show .tag i{background:#ff3b30;box-shadow:0 0 8px #ff3b30}
+.mini{position:absolute;right:10px;top:10px;z-index:2;background:#000a;border-radius:8px;padding:2px 8px;font-size:12px;font-weight:600}
 .cam video,.cam canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .hud{position:absolute;left:10px;top:10px;display:flex;flex-direction:column;gap:4px;font-family:"Barlow Condensed";text-shadow:0 1px 3px #000a}
 .hud b{font-size:clamp(22px,5vw,40px);color:var(--acc)}
@@ -73,11 +76,14 @@ th{color:var(--mut);font-weight:600}
 <main>
 
 <section id="monitor">
+  <div class="pro">
+  <div class="cam" id="camBox"><video id="vid" playsinline muted></video><canvas id="ov"></canvas><span class="tag"><i></i><span id="camLbl">Cámara</span></span><div class="ph"><b>Cámara en vivo</b>Toca "Cámara trasera" o "Cámara frontal" para verte aquí mientras el campo simula tu golpe.</div></div>
   <div class="stage">
     <canvas id="range"></canvas>
-    <div class="cam" id="camBox"><video id="vid" playsinline muted></video><canvas id="ov"></canvas></div>
+    <span class="mini" id="miniLbl">Vista aérea</span>
     <div class="hud"><span id="hudGame">Práctica libre · Driving range</span><b id="hudCarry">— m</b><span id="hudSub">Listo para golpear</span></div>
     <div class="banner" id="banner">Elige una cámara o un video para empezar</div>
+  </div>
   </div>
 
   <div class="stats" id="stats"></div>
@@ -91,7 +97,7 @@ th{color:var(--mut);font-weight:600}
   <div class="row">
     <label>Palo<select id="club"></select></label>
     <label>Modo<select id="mode"><option value="ball">Con pelota (rastreo de bola)</option><option value="noball">Sin pelota (solo swing)</option></select></label>
-    <label>Vista<select id="view"><option value="field">Campo 3D</option><option value="screen">Campo 3D + pantalla con tu cámara</option><option value="ar">Cámara + vuelo 3D (realidad aumentada)</option></select></label>
+    <label>Vista<select id="view"><option value="field">Detrás del golfista</option><option value="aerial">Vista aérea (dron)</option><option value="screen">Campo 3D + pantalla con tu cámara</option><option value="ar">Cámara + vuelo 3D (realidad aumentada)</option></select></label>
     <label>Lugar<select id="env"><option value="range">Driving range</option><option value="net">Red de práctica (net en casa)</option><option value="indoor">Interior sin red (solo swing)</option></select></label>
     <label>Distancia cámara–bola (m)<input type="number" id="dist" value="2" min="0.5" max="6" step="0.1"></label>
     <label>Sensibilidad<input type="range" id="sens" min="10" max="60" value="28"></label>
@@ -287,7 +293,7 @@ let stream=null,prev=null,loop=null,hist=[],swing=null,cooldown=0,facing='enviro
 async function startCam(f){
  stopAll();facing=f;
  try{stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:f,frameRate:{ideal:60},width:{ideal:1280}},audio:false});
-  vid.srcObject=stream;await vid.play();window.GM3D&&GM3D.setVideo(vid);$('#camBox').classList.add('show');$('#banner').textContent='Cámara lista: colócate y haz tu swing';run();}
+  vid.srcObject=stream;await vid.play();window.GM3D&&GM3D.setVideo(vid);$('#camLbl').textContent=f==='user'?'Cámara frontal · en vivo':'Cámara trasera · en vivo';$('#camBox').classList.add('show');$('#banner').textContent='Cámara lista: colócate y haz tu swing';run();}
  catch(e){$('#banner').textContent='Sin acceso a la cámara aquí: usa "Grabar / subir video"';}
 }
 function stopAll(){window.GM3D&&GM3D.setVideo(null);cancelAnimationFrame(loop);if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;vid.pause();vid.removeAttribute('src');vid.srcObject=null;prev=null;hist=[];swing=null;$('#camBox').classList.remove('show')}
@@ -295,7 +301,7 @@ $('#camBack').onclick=()=>startCam('environment');
 $('#camFront').onclick=()=>startCam('user');
 $('#stop').onclick=()=>{stopAll();$('#banner').textContent='Detenido'};
 $('#vidBtn').onclick=()=>$('#file').click();
-$('#file').onchange=e=>{const f=e.target.files[0];if(!f)return;stopAll();vid.src=URL.createObjectURL(f);vid.muted=true;vid.playbackRate=0.5;$('#camBox').classList.add('show');window.GM3D&&GM3D.setVideo(vid);vid.play().then(run).catch(()=>{});$('#banner').textContent='Analizando video…';vid.onended=()=>{cancelAnimationFrame(loop);if(!swing&&!state.hist.length)$('#banner').textContent='No se detectó swing: prueba más cerca o con más luz'}};
+$('#file').onchange=e=>{const f=e.target.files[0];if(!f)return;stopAll();vid.src=URL.createObjectURL(f);vid.muted=true;vid.playbackRate=0.5;$('#camLbl').textContent='Video · cámara lenta';$('#camBox').classList.add('show');window.GM3D&&GM3D.setVideo(vid);vid.play().then(run).catch(()=>{});$('#banner').textContent='Analizando video…';vid.onended=()=>{cancelAnimationFrame(loop);if(!swing&&!state.hist.length)$('#banner').textContent='No se detectó swing: prueba más cerca o con más luz'}};
 
 function frameTime(){return vid.srcObject?performance.now()/1000:vid.currentTime}
 function run(){
@@ -451,12 +457,12 @@ let lastC=null,lastKey='';
 window.GM3D={
  update(st,c){const key=c.id+'|'+st.game+'|'+(st.target||'');if(key!==lastKey){lastKey=key;lastC=c;build(c,st.target,st.game);applyView()}},
  setVideo(v){vtex=v?new THREE.VideoTexture(v):null;if(vtex)vtex.colorSpace=THREE.SRGBColorSpace;applyView()},
- setView(v){view=v;applyView()},
+ setView(v){view=v;applyView();const m=document.querySelector('#miniLbl');m.style.display=(v==='aerial'||v==='ar')?'none':'';},
  shot(sh,done){
   shot={sh,i:0,done};if(trail){fx.remove(trail);trail.geometry.dispose()}trail=null;landRing.visible=false;
  }
 };
-const clock=new THREE.Clock();
+const clock=new THREE.Clock(),top=new THREE.PerspectiveCamera(45,1.33,1,3000);
 function size(){const w=stage.clientWidth,h=stage.clientHeight;if(!w)return;R.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix()}
 new ResizeObserver(size).observe(stage);size();
 const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -467,14 +473,17 @@ R.setAnimationLoop(()=>{
   const n=Math.max(2,Math.floor(shot.i)),cur=pts[n-1],v=P(cur[0],cur[1]+.11,cur[2]);ball.position.copy(v);
   if(trail){fx.remove(trail);trail.geometry.dispose()}
   const curve=new THREE.CatmullRomCurve3(pts.slice(0,n).filter((_,i)=>i%2==0||i==n-1).map(p=>P(p[0],p[1]+.11,p[2])));
-  if(curve.points.length>1){trail=new THREE.Mesh(new THREE.TubeGeometry(curve,Math.min(200,n),.12,6),trailMat);fx.add(trail)}
+  if(curve.points.length>1){trail=new THREE.Mesh(new THREE.TubeGeometry(curve,Math.min(200,n),view==='aerial'?.7:.14,6),trailMat);fx.add(trail)}
   if(view!=='ar'){camGoal.set(v.x+22,Math.max(3,v.y*.7+3),v.z+26);lookGoal.copy(v)}
   if(shot.i>=pts.length){const L=P(sh.land[0]+sh.roll,.08,sh.side);ball.position.set(L.x,.11,L.z);landRing.position.copy(L);landRing.visible=true;lookGoal.copy(L);camGoal.set(L.x+18,9,L.z+26);const d=shot.done;shot=null;d&&d()}}
  if(view==='ar'){camGoal.set(0,1.2,4);lookGoal.set(0,6,-60)}
+ if(view==='aerial'){const f=ball.position;camGoal.set(f.x,Math.max(70,-f.z*.55+40),f.z+25);lookGoal.set(f.x,0,f.z-20)}
  cam.position.lerp(camGoal,reduce?1:dt*2.5);look.lerp(lookGoal,reduce?1:dt*3);cam.lookAt(look);
- landRing.scale.setScalar(1+Math.sin(t*4)*.15);
- R.render(S,cam);
+ landRing.scale.setScalar((view==='aerial'?3:1)*(1+Math.sin(t*4)*.15));
+ R.setScissorTest(false);R.setViewport(0,0,stage.clientWidth,stage.clientHeight);R.render(S,cam);
+ if(view!=='aerial'&&view!=='ar'){const w=Math.round(stage.clientWidth*.32),h=Math.round(w*.75),x=stage.clientWidth-w-10,y=stage.clientHeight-h-10;const f=ball.position;top.position.set(f.x,Math.max(90,-f.z*.6+60),f.z-10);top.lookAt(f.x,0,f.z-40);top.aspect=w/h;top.updateProjectionMatrix();R.setScissorTest(true);R.setScissor(x,y,w,h);R.setViewport(x,y,w,h);const bg=S.background;R.render(S,top);R.setScissorTest(false)}
 });
+const miniLbl=document.querySelector('#miniLbl');
 window.dispatchEvent(new Event('gm3d'));
 </script>
 
