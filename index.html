@@ -2,494 +2,1726 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Golf Monitor</title>
-<meta name="claude:search" content="Monitor de golf para el celular que usa la cámara frontal o trasera, o un video grabado, para estimar velocidad del palo y de la bola, ángulo de salida, carry y distancia total, y dibuja el vuelo sobre un campo de prácticas ilustrado. Incluye juegos de swing, tempo y chipping, modo con o sin pelota, y marcador multijugador por turnos. Parecido a un launch monitor o simulador de golf.">
-<meta name="theme-color" content="#0b3d2a">
+<meta name="description" content="Monitor de práctica de golf en el navegador. Estima el golpe con la cámara o con una prueba manual y dibuja el vuelo en el campo.">
+<meta name="theme-color" content="#163528">
+<meta name="color-scheme" content="light">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Golf Monitor">
+<link rel="icon" href="favicon.ico" sizes="32x32">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;800&family=Barlow:wght@400;600&display=swap" rel="stylesheet">
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <style>
-:root{color-scheme:dark;--bg:#0b3d2a;--deep:#062419;--ink:#f3f7ef;--mut:#a9c4b3;--acc:#ffd23f;--flag:#ff4b3e;--card:#0f4a34}
-*{box-sizing:border-box;min-width:0}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif;overflow-x:clip;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
-h1,h2,h3{font-family:"Barlow Condensed",sans-serif;line-height:1.05;margin:0}
-h1{font-size:clamp(32px,7vw,48px);font-weight:800}
-h2{font-size:26px;font-weight:800;margin-bottom:8px}
-header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 16px 8px;max-width:1240px;margin:auto;flex-wrap:wrap}
-header p{margin:0;color:var(--mut);font-size:14px}
-nav{display:flex;gap:6px;overflow-x:auto;padding:0 16px 10px;max-width:1240px;margin:auto}
-button,select,input{font:inherit;font-size:16px;color:inherit}
-button{min-height:44px;padding:8px 14px;border-radius:12px;border:0;background:var(--card);cursor:pointer;font-weight:600}
-button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
-button.on,button.pri{background:var(--acc);color:#1d1600}
-nav button{flex:none}
-main{max-width:1240px;margin:auto;padding:0 16px 40px}
-section[hidden]{display:none}
-.stage{position:relative;border-radius:18px;overflow:hidden;background:#000;aspect-ratio:16/10}
-#range{width:100%;height:100%;display:block}
-.pro{display:grid;gap:10px;grid-template-columns:minmax(0,1fr)}@media(min-width:820px){.pro{grid-template-columns:minmax(0,1fr) minmax(0,1.5fr)}.pro .stage,.pro .cam{aspect-ratio:auto;height:min(62vh,560px)}}
-.cam{position:relative;aspect-ratio:16/10;border-radius:18px;overflow:hidden;background:radial-gradient(circle at 50% 40%,#173f30,#03140d);border:1px solid #ffffff1a}
-.cam .ph{position:absolute;inset:0;display:grid;place-content:center;text-align:center;color:var(--mut);font-size:15px;padding:20px;gap:6px}.cam .ph b{font-family:"Barlow Condensed";font-size:24px;color:var(--ink)}.cam.show .ph{display:none}
-.tag{position:absolute;left:10px;top:10px;z-index:2;background:#000a;border-radius:99px;padding:3px 10px;font-size:13px;font-weight:600;display:flex;gap:6px;align-items:center}.tag i{width:8px;height:8px;border-radius:50%;background:#777}.cam.show .tag i{background:#ff3b30;box-shadow:0 0 8px #ff3b30}
-.mini{position:absolute;right:10px;top:10px;z-index:2;background:#000a;border-radius:8px;padding:2px 8px;font-size:12px;font-weight:600}
-.cam video,.cam canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
-.hud{position:absolute;left:10px;top:10px;display:flex;flex-direction:column;gap:4px;font-family:"Barlow Condensed";text-shadow:0 1px 3px #000a}
-.hud b{font-size:clamp(22px,5vw,40px);color:var(--acc)}
-.hud span{font-size:14px;color:#fff}
-.banner{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);background:#000b;padding:6px 14px;border-radius:99px;font-weight:600;font-size:14px;white-space:nowrap;max-width:94%;overflow:hidden;text-overflow:ellipsis}
-.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(140px,100%),1fr));gap:8px;margin:12px 0}
-.stat{background:var(--deep);border-radius:14px;padding:10px 12px}
-.stat small{color:var(--mut);font-size:13px;display:block}
-.stat b{font-family:"Barlow Condensed";font-size:30px}
-.stat b i{font-style:normal;font-size:16px;color:var(--mut);margin-left:3px}
-.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0}
-.row label{display:flex;flex-direction:column;font-size:13px;color:var(--mut);gap:2px}
-select,input[type=number]{background:var(--deep);border:1px solid #ffffff22;border-radius:10px;padding:9px;min-height:44px}
-input[type=range]{accent-color:var(--acc);width:150px}
-.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr));gap:10px}
-.card{background:var(--deep);border-radius:16px;padding:14px}
-.card p{margin:6px 0 10px;color:var(--mut);font-size:15px}
-.card.sel{outline:3px solid var(--acc)}
-table{width:100%;border-collapse:collapse;font-size:15px}
-td,th{padding:8px 6px;text-align:left;border-bottom:1px solid #ffffff14}
-th{color:var(--mut);font-weight:600}
-.turn{background:var(--acc);color:#1d1600;border-radius:99px;padding:4px 12px;font-weight:700;font-size:14px}
-.note{color:var(--mut);font-size:13px}
-.hidden{display:none}
-.scroll{overflow-x:auto}
-@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+:root {
+  --paper: #e8e0d0;
+  --paper-2: #f7f3ea;
+  --ink: #1b2820;
+  --muted: #3f5147;
+  --line: #cfc6b4;
+  --green: #163528;
+  --green-2: #1f4a36;
+  --gold: #8d6a2f;
+  --flag: #8f2d28;
+  --serif: "Iowan Old Style", Palatino, "Palatino Linotype", "Liberation Serif", Georgia, "Times New Roman", serif;
+  --sans: "Avenir Next", "Segoe UI", "Liberation Sans", "Nimbus Sans", "Helvetica Neue", Arial, sans-serif;
+  --nav-h: 0px;
+}
+* { box-sizing: border-box; }
+html { overflow-x: clip; }
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font: 16px/1.45 var(--sans);
+  padding-bottom: var(--nav-h);
+  overflow-x: clip;
+}
+img, svg, video, canvas { max-width: 100%; }
+h1, h2, h3, legend {
+  font-family: var(--serif);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+}
+h1 { margin: 0; font-size: clamp(28px, 4vw, 42px); }
+h2 { margin: 0 0 8px; font-size: clamp(26px, 3vw, 32px); }
+h3 { margin: 0; font-size: 18px; font-family: var(--serif); }
+p { margin: 0; }
+button, select, input { font: inherit; color: inherit; touch-action: manipulation; }
+button {
+  min-height: 44px;
+  padding: 8px 14px;
+  border: 1px solid var(--green);
+  background: transparent;
+  color: var(--green);
+  font-weight: 650;
+  border-radius: 0;
+  cursor: pointer;
+}
+button.pri { background: var(--green); color: var(--paper-2); }
+button[aria-pressed="true"] { background: var(--green); color: var(--paper-2); }
+button:hover { background: #efe8da; }
+button.pri:hover, button[aria-pressed="true"]:hover { background: var(--green-2); }
+button:disabled { opacity: 0.45; cursor: not-allowed; }
+:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+.skip {
+  position: absolute;
+  left: 8px;
+  top: -40px;
+  background: var(--paper-2);
+  color: var(--ink);
+  padding: 8px 12px;
+  z-index: 40;
+}
+.skip:focus { top: 8px; }
+.top {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 12px;
+  flex-wrap: wrap;
+  background: var(--green);
+  color: var(--paper-2);
+  padding: calc(14px + env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) 10px max(16px, env(safe-area-inset-left));
+}
+.eyebrow {
+  margin: 0 0 2px;
+  font-size: 11px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: #d7c39a;
+}
+.turn { margin-left: auto; text-align: right; min-width: 0; }
+.turn span {
+  display: block;
+  font-size: 11px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #d7c39a;
+}
+.turn b {
+  display: block;
+  font-weight: 650;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: min(42vw, 280px);
+}
+.tabs {
+  display: flex;
+  gap: 2px;
+  background: var(--green);
+  border-bottom: 3px solid var(--gold);
+  padding: 0 max(8px, env(safe-area-inset-right)) 0 max(8px, env(safe-area-inset-left));
+}
+.tabs button {
+  border: 0;
+  background: transparent;
+  color: #d5e6da;
+  border-radius: 0;
+  min-height: 48px;
+  padding: 8px 12px;
+}
+.tabs button:hover { background: transparent; color: #fff; }
+.tabs button.on { color: #fff; box-shadow: inset 0 -3px 0 #f4efe4; }
+.ico { width: 18px; height: 18px; display: none; }
+main {
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 16px max(16px, env(safe-area-inset-right)) 36px max(16px, env(safe-area-inset-left));
+}
+[hidden] { display: none !important; }
+.lead { margin: 0 0 14px; max-width: 62ch; }
+.bay-top { display: grid; gap: 12px; align-items: start; }
+.stage-col { min-width: 0; display: grid; gap: 8px; }
+.banner {
+  margin: 0;
+  padding: 8px 0;
+  color: var(--ink);
+  font-size: 15px;
+}
+.stage {
+  position: relative;
+  background: #10241c;
+  aspect-ratio: 16 / 10;
+  min-height: 220px;
+  overflow: hidden;
+}
+.stage canvas { width: 100%; height: 100%; display: block; }
+.viewtag {
+  position: absolute;
+  z-index: 3;
+  top: 8px;
+  left: 8px;
+  margin: 0;
+  background: var(--green);
+  color: var(--paper-2);
+  font-size: 12px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  padding: 4px 8px;
+}
+.cam {
+  display: none;
+  position: relative;
+  background: #10241c;
+  aspect-ratio: 16 / 9;
+  max-height: 240px;
+  overflow: hidden;
+}
+.cam.show { display: block; }
+.cam video, .cam canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.cam.mirror video, .cam.mirror canvas { transform: scaleX(-1); }
+.camtag {
+  position: absolute;
+  z-index: 2;
+  top: 8px;
+  left: 8px;
+  margin: 0;
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  background: var(--green);
+  color: var(--paper-2);
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  padding: 4px 8px;
+}
+.dot { width: 8px; height: 8px; border-radius: 50%; background: var(--flag); }
+.readout {
+  background: var(--paper-2);
+  border: 1px solid var(--line);
+  border-top: 4px solid var(--flag);
+  padding: 14px 16px 12px;
+  min-width: 0;
+}
+.kicker {
+  margin: 0;
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.carryline { display: flex; align-items: flex-end; gap: 8px; margin: 2px 0 0; }
+.carryline b {
+  font-size: clamp(64px, 12vw, 92px);
+  line-height: 0.85;
+  letter-spacing: -0.045em;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.carryline span { font-size: 22px; padding-bottom: 6px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.sub { margin: 6px 0 0; font-variant-numeric: tabular-nums; font-weight: 650; }
+.metrics {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  margin-top: 12px;
+  border-top: 1px solid var(--line);
+}
+.metrics div { padding: 8px 0; border-bottom: 1px solid var(--line); min-width: 0; }
+.metrics div:nth-child(odd) { padding-right: 12px; }
+.metrics div:nth-child(even) { padding-left: 12px; border-left: 1px solid var(--line); }
+.metrics small {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 650;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.metrics b { font-size: 22px; font-variant-numeric: tabular-nums; font-weight: 700; }
+.quality, .fine { margin: 10px 0 0; color: var(--muted); font-size: 13px; }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; position: relative; }
+.actions button { flex: 1 1 140px; }
+.filepick {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  border: 0;
+}
+fieldset { border: 0; margin: 18px 0 0; padding: 0; min-width: 0; }
+legend { padding: 0; margin: 0 0 8px; font-size: 22px; }
+.controls, .sliders {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
+  gap: 12px;
+  align-items: end;
+}
+label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--muted); min-width: 0; }
+label output { color: var(--ink); font-size: 16px; font-weight: 700; font-variant-numeric: tabular-nums; }
+select, input[type="number"], input[type="text"] {
+  width: 100%;
+  min-height: 44px;
+  background: var(--paper-2);
+  border: 1px solid var(--line);
+  color: var(--ink);
+  padding: 8px 10px;
+  border-radius: 0;
+}
+select {
+  appearance: none;
+  padding-right: 32px;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'><path d='M1 1.2 L6 6.2 L11 1.2' fill='none' stroke='%23163528' stroke-width='1.6'/></svg>");
+  background-repeat: no-repeat;
+  background-position: right 12px center;
+}
+input[type="range"] { width: 100%; height: 44px; accent-color: var(--green); margin: 0; }
+.trial { margin-top: 8px; }
+.sessionhead {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-top: 22px;
+}
+.chart { margin: 0 0 12px; }
+.chart figcaption {
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+  margin-bottom: 4px;
+}
+.chart svg { width: 100%; height: 88px; display: block; }
+.scroll { max-width: 100%; overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; font-size: 15px; font-variant-numeric: tabular-nums; }
+th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+th { color: var(--muted); font-weight: 650; font-size: 13px; }
+.now {
+  color: var(--flag);
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  font-weight: 700;
+  margin-right: 6px;
+}
+.vh {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+.inline { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; }
+.inline label { flex: 1 1 180px; }
+.pick { display: grid; }
+.rowbtn {
+  width: 100%;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: center;
+  text-align: left;
+  background: transparent;
+  color: inherit;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  border-left: 3px solid transparent;
+  border-radius: 0;
+  min-height: 72px;
+  padding: 12px 8px;
+}
+.rowbtn.plain { grid-template-columns: minmax(0, 1fr) auto; }
+.rowbtn:hover { background: #efe8da; }
+.rowbtn.sel { border-left-color: var(--flag); background: var(--paper-2); }
+.rowbtn strong { display: block; font-family: var(--serif); font-size: 20px; font-weight: 600; color: var(--ink); }
+.rowbtn small { display: block; margin-top: 3px; color: var(--muted); font-size: 14px; font-weight: 400; line-height: 1.35; }
+.rowbtn .go { color: var(--green); font-weight: 700; }
+.swatch { width: 12px; align-self: stretch; }
+.s-range { background: #3f9b4b; }
+.s-chip { background: #4daa55; }
+.s-island { background: #3c9447; }
+.s-indoor { background: #1f6b3a; }
+.setup { margin: 0 0 8px; }
+.setup svg { width: 100%; max-width: 420px; height: auto; display: block; background: var(--paper-2); border: 1px solid var(--line); }
+.setup figcaption { margin-top: 8px; max-width: 62ch; }
+.steps { list-style: none; margin: 0; padding: 0; counter-reset: paso; }
+.steps li { position: relative; padding: 14px 0 14px 36px; border-top: 1px solid var(--line); }
+.steps li::before {
+  counter-increment: paso;
+  content: counter(paso);
+  position: absolute;
+  left: 0;
+  top: 14px;
+  color: var(--flag);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.steps p { margin-top: 4px; max-width: 68ch; }
+.defs { margin: 8px 0 18px; }
+.defs div { padding: 8px 0; border-top: 1px solid var(--line); }
+.defs dt { font-weight: 700; }
+.defs dd { margin: 2px 0 0; max-width: 68ch; }
+.noscript { margin: 16px; }
+@media (min-width: 900px) {
+  .bay-top { grid-template-columns: minmax(0, 1.65fr) minmax(260px, 0.8fr); }
+}
+@media (max-width: 860px) {
+  :root { --nav-h: calc(64px + env(safe-area-inset-bottom)); }
+  .stage { aspect-ratio: 4 / 3; }
+  .ico { display: block; }
+  .tabs {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 20;
+    border-bottom: 0;
+    border-top: 3px solid var(--gold);
+    padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+    justify-content: space-around;
+  }
+  .tabs button {
+    flex: 1 1 0;
+    min-width: 0;
+    font-size: 11px;
+    padding: 6px 2px 8px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    box-shadow: none;
+  }
+  .tabs button.on { box-shadow: inset 0 3px 0 var(--gold); }
+  .actions button { flex: 1 1 calc(50% - 8px); }
+  table.rtable, table.rtable tbody { display: block; }
+  table.rtable thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+  }
+  table.rtable tr { display: block; padding: 10px 0; border-bottom: 1px solid var(--line); }
+  table.rtable td {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    padding: 3px 0;
+    border: 0;
+    text-align: right;
+  }
+  table.rtable td::before {
+    content: attr(data-l);
+    color: var(--muted);
+    font-size: 13px;
+    text-align: left;
+  }
+  table.rtable td[data-l=""]::before { content: none; }
+}
+@media (max-width: 600px) {
+  .turn b { max-width: 46vw; }
+}
+@media (prefers-reduced-motion: reduce) {
+  * { scroll-behavior: auto !important; }
+}
 </style>
 </head>
 <body>
-<header>
-  <div><h1>Golf Monitor</h1><p>Monitor de lanzamiento con la cámara de tu celular</p></div>
-  <span class="turn" id="turnTag">Turno: Jugador 1</span>
+<a class="skip" href="#contenido">Saltar al contenido</a>
+<header class="top">
+  <div class="brand">
+    <p class="eyebrow">Práctica</p>
+    <h1>Golf Monitor</h1>
+  </div>
+  <p class="turn" id="turnTag"><span>Turno</span> <b id="turnName">Jugador 1</b></p>
 </header>
-<nav id="tabs">
-  <button data-t="monitor" class="on">Monitor</button>
-  <button data-t="juegos">Juegos</button>
-  <button data-t="campos">Campos</button>
-  <button data-t="jugadores">Multijugador</button>
-  <button data-t="ayuda">Cómo usar</button>
+<nav class="tabs" id="tabs" aria-label="Secciones">
+  <button type="button" data-t="monitor" class="on" aria-current="page">
+    <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.2" fill="none" stroke="currentColor" stroke-width="1.7"/></svg>
+    Medir
+  </button>
+  <button type="button" data-t="juegos">
+    <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 20 V5 h9 l-2 3.2 H6" fill="none" stroke="currentColor" stroke-width="1.7"/></svg>
+    Juegos
+  </button>
+  <button type="button" data-t="campos">
+    <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 16 h18 M4 16 V12 l4-3 4 2 4-4 4 3 v6" fill="none" stroke="currentColor" stroke-width="1.7"/></svg>
+    Campos
+  </button>
+  <button type="button" data-t="jugadores">
+    <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="9" r="2.2" fill="none" stroke="currentColor" stroke-width="1.7"/><circle cx="16" cy="9" r="2.2" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M4 18c.6-2.4 2.2-3.5 4-3.5s3.4 1.1 4 3.5 M12 18c.6-2.4 2.2-3.5 4-3.5s3.4 1.1 4 3.5" fill="none" stroke="currentColor" stroke-width="1.7"/></svg>
+    Turnos
+  </button>
+  <button type="button" data-t="ayuda">
+    <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M12 16.2 v.2 M12 7.6 a2.4 2.4 0 0 1 1.2 4.5 c-.7.4-1.2.8-1.2 1.7" fill="none" stroke="currentColor" stroke-width="1.7"/></svg>
+    Ayuda
+  </button>
 </nav>
-<main>
+<main id="contenido">
+<noscript><p class="noscript">Golf Monitor necesita JavaScript para medir y dibujar el vuelo.</p></noscript>
 
 <section id="monitor">
-  <div class="pro">
-  <div class="cam" id="camBox"><video id="vid" playsinline muted></video><canvas id="ov"></canvas><span class="tag"><i></i><span id="camLbl">Cámara</span></span><div class="ph"><b>Cámara en vivo</b>Toca "Cámara trasera" o "Cámara frontal" para verte aquí mientras el campo simula tu golpe.</div></div>
-  <div class="stage">
-    <canvas id="range"></canvas>
-    <span class="mini" id="miniLbl">Vista aérea</span>
-    <div class="hud"><span id="hudGame">Práctica libre · Driving range</span><b id="hudCarry">— m</b><span id="hudSub">Listo para golpear</span></div>
-    <div class="banner" id="banner">Elige una cámara o un video para empezar</div>
-  </div>
-  </div>
-
-  <div class="stats" id="stats"></div>
-
-  <div class="row">
-    <button class="pri" id="camBack">Cámara trasera</button>
-    <button id="camFront">Cámara frontal</button>
-    <label class="filebtn"><button id="vidBtn" type="button">Grabar / subir video</button><input id="file" type="file" accept="video/*" capture="environment" class="hidden"></label>
-    <button id="stop">Detener</button>
-  </div>
-  <div class="row">
-    <label>Palo<select id="club"></select></label>
-    <label>Modo<select id="mode"><option value="ball">Con pelota (rastreo de bola)</option><option value="noball">Sin pelota (solo swing)</option></select></label>
-    <label>Unidades<select id="unit"><option value="yd">Yardas</option><option value="m">Metros</option></select></label>
-    <label>Vista<select id="view"><option value="field">Detrás del golfista</option><option value="aerial">Vista aérea (dron)</option><option value="screen">Campo 3D + pantalla con tu cámara</option><option value="ar">Cámara + vuelo 3D (realidad aumentada)</option></select></label>
-    <label>Lugar<select id="env"><option value="range">Driving range</option><option value="net">Red de práctica (net en casa)</option><option value="indoor">Interior sin red (solo swing)</option></select></label>
-    <label>Distancia cámara–bola (m)<input type="number" id="dist" value="2" min="0.5" max="6" step="0.1"></label>
-    <label>Sensibilidad<input type="range" id="sens" min="10" max="60" value="28"></label>
-  </div>
-  <details class="card"><summary><b>Golpe manual</b> — probar sin cámara</summary>
-    <div class="row">
-      <label>Vel. palo (mph)<input type="range" id="mClub" min="40" max="125" value="92"></label>
-      <label>Ángulo salida (°)<input type="range" id="mLaunch" min="2" max="50" value="13"></label>
-      <label>Dirección (°)<input type="range" id="mDir" min="-15" max="15" value="0"></label>
-      <button class="pri" id="manualHit">Golpear</button>
+  <div class="bay-top">
+    <div class="stage-col">
+      <div class="cam" id="camBox">
+        <video id="vid" playsinline muted aria-label="Vista de la cámara"></video>
+        <canvas id="ov" aria-hidden="true"></canvas>
+        <p class="camtag"><span class="dot" aria-hidden="true"></span><span id="camLbl">Cámara</span></p>
+      </div>
+      <p class="banner" id="banner" role="status">Listo. Usa Golpear para una prueba, o enciende la cámara para medir.</p>
+      <div class="stage" id="stage">
+        <canvas id="range" aria-hidden="true"></canvas>
+        <p class="viewtag" id="viewTag">Desde atrás</p>
+      </div>
     </div>
-  </details>
-  <h2 style="margin-top:18px">Historial</h2>
-  <div class="scroll"><table id="hist"><thead><tr><th>Jugador</th><th>Palo</th><th>Palo mph</th><th>Bola mph</th><th>Ángulo</th><th>Carry</th><th>Total</th><th>Puntos</th></tr></thead><tbody></tbody></table></div>
+    <aside class="readout" aria-live="polite">
+      <p class="kicker" id="hudGame">Práctica libre · Campo de prácticas</p>
+      <p class="carryline"><b id="carryNum">—</b><span id="carryUnit">yd</span></p>
+      <p class="sub" id="hudSub">Total —</p>
+      <div class="metrics" id="metrics"></div>
+      <p class="quality" id="quality">Los números aparecen con el primer golpe.</p>
+    </aside>
+  </div>
+
+  <div class="actions" role="group" aria-label="Fuente de video">
+    <button type="button" class="pri" id="camBack" aria-pressed="false">Cámara trasera</button>
+    <button type="button" id="camFront" aria-pressed="false">Cámara frontal</button>
+    <button type="button" id="vidBtn">Subir video</button>
+    <button type="button" id="stop">Detener</button>
+    <input id="file" class="filepick" type="file" accept="video/*" tabindex="-1" aria-hidden="true">
+  </div>
+
+  <fieldset class="controls">
+    <legend>Medición</legend>
+    <label>Palo
+      <select id="club"></select>
+    </label>
+    <label>Modo
+      <select id="mode">
+        <option value="ball">Con bola</option>
+        <option value="noball">Sin bola</option>
+      </select>
+    </label>
+    <label>Unidades
+      <select id="unit">
+        <option value="yd">Yardas</option>
+        <option value="m">Metros</option>
+      </select>
+    </label>
+    <label>Vista
+      <select id="view">
+        <option value="field">Desde atrás</option>
+        <option value="aerial">Desde arriba</option>
+        <option value="screen">Pantalla en el campo</option>
+        <option value="ar">Vuelo sobre la cámara</option>
+      </select>
+    </label>
+    <label>Dónde pegas
+      <select id="env">
+        <option value="range">Al aire libre</option>
+        <option value="net">Hacia una red</option>
+        <option value="indoor">Interior, sin bola</option>
+      </select>
+    </label>
+    <label>Cámara a la bola (m)
+      <input id="dist" type="number" min="0.5" max="6" step="0.1" inputmode="decimal">
+    </label>
+    <label>Sensibilidad del movimiento
+      <input id="sens" type="range" min="10" max="60" step="1">
+      <output id="sensOut" for="sens">28</output>
+    </label>
+  </fieldset>
+  <p class="fine" id="envNote"></p>
+  <p class="fine">El dibujo se cambia en Campos. Aquí se dice cómo estás pegando. Las velocidades se quedan en millas por hora.</p>
+
+  <fieldset class="trial">
+    <legend>Golpe de prueba</legend>
+    <p class="lead">No usa la cámara. Sirve para ver el vuelo y los juegos con números que tú eliges. La bola sale del factor del palo.</p>
+    <div class="sliders">
+      <label>Velocidad del palo
+        <input id="mClub" type="range" min="20" max="130" step="1">
+        <output id="mClubOut" for="mClub">80 mph</output>
+      </label>
+      <label>Ángulo de salida
+        <input id="mLaunch" type="range" min="2" max="50" step="1">
+        <output id="mLaunchOut" for="mLaunch">16°</output>
+      </label>
+      <label>Dirección
+        <input id="mDir" type="range" min="-15" max="15" step="1">
+        <output id="mDirOut" for="mDir">Recto</output>
+      </label>
+      <button type="button" class="pri" id="manualHit">Golpear</button>
+    </div>
+  </fieldset>
+
+  <div class="sessionhead">
+    <h2>Esta sesión</h2>
+    <button type="button" id="clearHist">Borrar lista</button>
+  </div>
+  <figure class="chart">
+    <figcaption>Carry</figcaption>
+    <svg id="chart" viewBox="0 0 320 88" role="img" aria-label="Sin golpes todavía"></svg>
+  </figure>
+  <p class="fine" id="histEmpty">Sin golpes todavía. El primero puede ser un golpe de prueba.</p>
+  <div class="scroll" id="histWrap" hidden>
+    <table class="rtable" id="hist">
+      <thead>
+        <tr>
+          <th>Jugador</th><th>Palo</th><th>mph palo</th><th>mph bola</th><th>Salida</th><th>Carry</th><th>Total</th><th>Puntos</th>
+        </tr>
+      </thead>
+      <tbody></tbody>
+    </table>
+  </div>
 </section>
 
 <section id="juegos" hidden>
   <h2>Juegos</h2>
-  <div class="grid" id="gameList"></div>
+  <p class="lead">Elige uno. El golpe se anota en Medir, con la cámara o con Golpear. Los puntos son de quien tiene el turno.</p>
+  <div class="pick" id="gameList"></div>
 </section>
 
 <section id="campos" hidden>
-  <h2>Campos de práctica</h2>
-  <div class="grid" id="courseList"></div>
+  <h2>Campos</h2>
+  <p class="lead">El campo es el dibujo de la pantalla. No cambia la medición.</p>
+  <div class="pick" id="courseList"></div>
 </section>
 
 <section id="jugadores" hidden>
-  <h2>Multijugador por turnos</h2>
-  <p class="note">Pasen el celular: cada golpe se anota al jugador en turno y el turno avanza solo.</p>
-  <div class="row"><input id="pName" placeholder="Nombre" style="background:var(--deep);border:1px solid #ffffff22;border-radius:10px;padding:9px;min-height:44px"><button class="pri" id="addP">Agregar jugador</button><button id="resetScores">Reiniciar puntos</button></div>
-  <div class="scroll"><table><thead><tr><th>Jugador</th><th>Golpes</th><th>Puntos</th><th>Mejor carry</th><th></th></tr></thead><tbody id="pTable"></tbody></table></div>
+  <h2>Turnos</h2>
+  <p class="lead">Pasen el celular. Cada golpe se anota al turno de ahora y, al caer la bola, pasa al siguiente.</p>
+  <form id="pForm" class="inline">
+    <label>Nombre
+      <input id="pName" type="text" maxlength="24" autocomplete="name" placeholder="Nombre">
+    </label>
+    <button type="submit" class="pri">Agregar jugador</button>
+    <button type="button" id="resetScores">Poner puntos en cero</button>
+  </form>
+  <p class="fine" id="pMsg" role="status"></p>
+  <div class="scroll">
+    <table class="rtable" id="pTable">
+      <thead>
+        <tr>
+          <th>Jugador</th><th>Golpes</th><th>Puntos</th><th>Mejor carry</th><th><span class="vh">Quitar</span></th>
+        </tr>
+      </thead>
+      <tbody></tbody>
+    </table>
+  </div>
 </section>
 
 <section id="ayuda" hidden>
-  <h2>Cómo colocar el celular</h2>
-  <div class="grid">
-    <div class="card"><h3>Vista lateral (recomendada)</h3><p>Celular en trípode o apoyado a 2–3 m, perpendicular a la línea de tiro, a la altura de la cintura. La bola debe verse en el tercio inferior. Mide ángulo de salida, velocidad de palo y de bola.</p></div>
-    <div class="card"><h3>Cámara frontal</h3><p>Úsala para verte a ti mismo: tempo, ritmo y velocidad del swing. Ideal en casa y en modo sin pelota.</p></div>
-    <div class="card"><h3>Con o sin pelota</h3><p>Con pelota, se rastrea la bola blanca tras el impacto. Sin pelota (o con pelota de espuma en una red), se estima el vuelo a partir de la velocidad del palo y el palo elegido.</p></div>
-    <div class="card"><h3>Con red en casa</h3><p>Elige Lugar → "Red de práctica". Pon el celular de lado, con la bola y al menos 1 m de espacio antes de la red a la vista. Se mide la bola solo en los primeros cuadros tras el impacto y el vuelo completo se proyecta en el campo virtual. Usa el "Simulador interior" o cualquier campo.</p></div>
-    <div class="card"><h3>Precisión</h3><p>Las cámaras de celular graban a 30–60 cuadros por segundo; los valores son estimaciones de práctica, no de un radar profesional. Graba en cámara lenta (120/240 fps) y sube el video para mayor precisión.</p></div>
-  </div>
+  <h2>Cómo medirlo</h2>
+  <figure class="setup">
+    <svg viewBox="0 0 360 150" aria-hidden="true">
+      <rect width="360" height="150" fill="#f7f3ea"/>
+      <rect y="112" width="360" height="10" fill="#cfc6b4"/>
+      <circle cx="72" cy="104" r="8" fill="#f7f3ea" stroke="#1b2820" stroke-width="3"/>
+      <line x1="214" y1="86" x2="84" y2="104" stroke="#8f2d28" stroke-width="1.5" stroke-dasharray="4 4"/>
+      <g transform="translate(214 58)">
+        <rect width="58" height="36" fill="#163528"/>
+        <rect x="46" y="6" width="4" height="10" fill="#d7c39a"/>
+      </g>
+    </svg>
+    <figcaption>De lado, a 2 o 3 metros, a la altura de la cintura. La bola queda en la parte baja de la imagen.</figcaption>
+  </figure>
+  <ol class="steps">
+    <li>
+      <h3>De lado, con trípode o apoyo</h3>
+      <p>Es la posición que mejor lee el ángulo y las velocidades. Anota la distancia real en «Cámara a la bola». Si la cámara está más lejos de lo que dice ese número, la velocidad sale baja.</p>
+    </li>
+    <li>
+      <h3>Cámara frontal</h3>
+      <p>Sirve para verte: ritmo y velocidad del swing. En casa, y en modo sin bola, suele alcanzar.</p>
+    </li>
+    <li>
+      <h3>Con bola o sin bola</h3>
+      <p>Con bola se sigue el punto blanco justo después del impacto. Sin bola, o si no se ve, la velocidad de la bola y el ángulo salen del palo elegido. Eso queda dicho bajo los números.</p>
+    </li>
+    <li>
+      <h3>Hacia una red</h3>
+      <p>Elige «Hacia una red». Deja la bola y al menos un metro de vuelo a la vista, antes de la malla. Solo se leen esos primeros instantes. El resto del vuelo se calcula. El dibujo puede ser cualquiera de Campos.</p>
+    </li>
+    <li>
+      <h3>Interior, sin bola</h3>
+      <p>No hay bola que seguir. Se usa la velocidad del palo. El campo «Simulador interior» es solo el dibujo nocturno.</p>
+    </li>
+    <li>
+      <h3>Video en cámara lenta</h3>
+      <p>Un video a 120 o 240 cuadros por segundo se lee mejor que la cámara en vivo, que suele ir a 30 o 60. Súbelo con «Subir video». En el celular, el selector también permite grabar.</p>
+    </li>
+    <li>
+      <h3>Qué tan fino es</h3>
+      <p>No es un radar. Es una estimación de práctica. El carry, el total, la altura y el tiempo salen de una simulación con arrastre y efecto. El desvío lateral no se mide con la cámara de lado: solo entra si lo pones en el golpe de prueba.</p>
+    </li>
+  </ol>
+
+  <h2 style="margin-top:22px">Qué significa cada número</h2>
+  <dl class="defs">
+    <div><dt>Carry</dt><dd>Distancia hasta el primer bote, sin el rodado.</dd></div>
+    <div><dt>Total</dt><dd>Carry más un rodado estimado según el ángulo de llegada y el efecto.</dd></div>
+    <div><dt>Vel. palo</dt><dd>Rapidez de la cabeza del palo, en millas por hora.</dd></div>
+    <div><dt>Vel. bola</dt><dd>Rapidez de salida. Si la bola no se ve, se multiplica la del palo por el factor de esa cabeza.</dd></div>
+    <div><dt>Ángulo</dt><dd>Cuánto sube la bola al salir. Si no se ve la bola, se usa el ángulo típico del palo.</dd></div>
+    <div><dt>Altura y tiempo</dt><dd>El punto más alto y los segundos en el aire. Los dos son de la simulación.</dd></div>
+    <div><dt>Desvío</dt><dd>Izquierda o derecha. Sale en «—» cuando no se midió.</dd></div>
+    <div><dt>Ritmo</dt><dd>Segundos de la subida divididos por los de la bajada. 3:1 es la referencia del juego de ritmo. Solo lo da la cámara o el video.</dd></div>
+  </dl>
+
+  <h2>Supuestos del modelo</h2>
+  <p class="lead">Si la cámara no ve la bola, estos números la completan. No son tus datos.</p>
+  <div class="scroll"><table class="rtable" id="model"></table></div>
 </section>
 </main>
 
+<script type="importmap">
+{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.171.0/build/three.module.min.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.171.0/examples/jsm/"}}
+</script>
 <script>
 {
-const $=s=>document.querySelector(s);
-const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const YD=0.9144;let UNIT=(()=>{try{return localStorage.getItem('gm_unit')||'yd'}catch(e){return 'yd'}})();
-const L=m=>UNIT==='yd'?m/YD:m,u=()=>UNIT==='yd'?'yd':'m',F=(m,d=0)=>L(m).toFixed(d)+' '+u();window.GMU={L,u};
-const store={get(k,d){try{return JSON.parse(localStorage.getItem('gm_'+k))??d}catch(e){return d}},set(k,v){try{localStorage.setItem('gm_'+k,JSON.stringify(v))}catch(e){}}};
-
-/* ---------- Datos ---------- */
-const CLUBS=[
- {id:'D',n:'Driver',smash:1.48,launch:12,spin:2600,loft:10.5},
- {id:'3W',n:'Madera 3',smash:1.46,launch:11,spin:3600,loft:15},
- {id:'5i',n:'Hierro 5',smash:1.38,launch:13,spin:5300,loft:24},
- {id:'7i',n:'Hierro 7',smash:1.33,launch:16,spin:7000,loft:31},
- {id:'9i',n:'Hierro 9',smash:1.28,launch:21,spin:8600,loft:40},
- {id:'PW',n:'Pitching wedge',smash:1.24,launch:25,spin:9300,loft:46},
- {id:'SW',n:'Sand wedge',smash:1.18,launch:32,spin:10000,loft:56},
- {id:'LW',n:'Lob wedge',smash:1.12,launch:38,spin:10500,loft:60}
-];
-const COURSES=[
- {id:'range',n:'Driving range',d:'Campo abierto con banderas cada 50 yardas y greens objetivo.',sky:['#5fb0e8','#cbe8f5'],grass:['#3f9b4b','#358a41'],targets:[[50,-8],[100,6],[150,-4],[200,8],[250,0]].map(([d,z])=>[d*YD,z]),trees:true,water:null},
- {id:'chip',n:'Zona de chipping',d:'Green ondulado con banderas a 10, 20 y 30 yardas, bunker al frente.',sky:['#7cc3ea','#e2f2fa'],grass:['#4daa55','#44994b'],targets:[[10,-2],[20,3],[30,-1]].map(([d,z])=>[d*YD,z]),trees:true,bunker:[16,-6,4],water:null},
- {id:'island',n:'Green isla',d:'Par 3 de 140 yardas sobre agua. Fallar es mojarse.',sky:['#f6a35c','#ffe2b8'],grass:['#3c9447','#347f3d'],targets:[[140*YD,0]],trees:true,water:[60,170]},
- {id:'indoor',n:'Simulador interior',d:'Estudio nocturno con pantalla: ideal con red o sin pelota.',sky:['#0b1530','#22305a'],grass:['#1f6b3a','#1a5b31'],targets:[[100,0],[175,0],[250,0]].map(([d,z])=>[d*YD,z]),trees:false,water:null,night:true}
-];
-const GAMES=[
- {id:'free',n:'Práctica libre',d:'Golpea y mira los números de cada tiro.'},
- {id:'pin',n:'Más cerca del hoyo',d:'Bandera aleatoria; gana quien deje la bola más cerca. Puntos: 10 a <2 yd, 5 a <5 yd, 2 a <10 yd.'},
- {id:'target',n:'Diana de distancia',d:'Anillos en un green: 25 / 15 / 10 / 5 puntos según la distancia al centro.'},
- {id:'ladder',n:'Escalera de chipping',d:'Bolas a 10, 20 y 30 yardas en orden. Avanza solo si dejas la bola a menos de 3 yardas.'},
- {id:'speed',n:'Reto de velocidad',d:'Sin pelota: el swing más rápido suma. Perfecto en casa.'},
- {id:'tempo',n:'Ritmo 3:1',d:'Los grandes tienen backswing 3 veces más largo que el downswing. Puntos por acercarte a 3.0.'}
-];
-
-/* ---------- Estado ---------- */
-let state={course:'range',game:'free',players:store.get('players',[{n:'Jugador 1',shots:0,pts:0,best:0}]),turn:0,target:null,ladder:0,hist:[]};
-const club=()=>CLUBS.find(c=>c.id===$('#club').value)||CLUBS[3];
-const course=()=>COURSES.find(c=>c.id===state.course);
-
-$('#club').innerHTML=CLUBS.map(c=>`<option value="${c.id}">${c.n}</option>`).join('');
-$('#club').value=store.get('club','7i');
-$('#club').onchange=()=>store.set('club',$('#club').value);
-
-/* ---------- Física del vuelo ---------- */
-function simulate(ballMph,launchDeg,spin,dirDeg){
- const v0=ballMph*0.44704,la=launchDeg*Math.PI/180,dir=dirDeg*Math.PI/180;
- let x=0,y=0,z=0,vx=v0*Math.cos(la)*Math.cos(dir),vy=v0*Math.sin(la),vz=v0*Math.cos(la)*Math.sin(dir);
- const m=0.0459,r=0.02135,A=Math.PI*r*r,rho=1.2,dt=0.01,pts=[];let apex=0,t=0;
- const w=spin*2*Math.PI/60;
- while(y>=0&&t<12){
-  const v=Math.hypot(vx,vy,vz),S=r*w/v,Cd=0.19+0.45*S,Cl=Math.min(0.3,1.2*S);
-  const k=0.5*rho*A*v/m;
-  vx+=(-k*Cd*vx)*dt; vz+=(-k*Cd*vz)*dt; vy+=(-9.81-k*Cd*vy+k*Cl*Math.hypot(vx,vz))*dt;
-  x+=vx*dt;y+=vy*dt;z+=vz*dt;t+=dt;apex=Math.max(apex,y);
-  if(Math.round(t*100)%3===0)pts.push([x,y,z]);
- }
- const carry=x,desc=Math.atan2(-vy,Math.hypot(vx,vz));
- const roll=Math.max(0,carry*(0.14-desc*0.17)*(spin<4000?1.3:0.6));
- const total=carry+roll,side=z+z/carry*roll;
- return{pts,carry,total,apex,time:t,roll,side,land:[x,z]};
-}
-
-/* ---------- Render del campo ---------- */
-const cv=$('#range'),ctx=cv.getContext('2d');
-let anim=null,lastShot=null;
-function size(){const r=cv.getBoundingClientRect(),d=devicePixelRatio||1;cv.width=r.width*d;cv.height=r.height*d;ctx.setTransform(d,0,0,d,0,0);draw()}
-new ResizeObserver(size).observe(cv);
-function proj(x,y,z){const W=cv.clientWidth,H=cv.clientHeight,cam=2.2,zc=x+6,f=H*1.1;const hz=H*0.38;return[W/2+z*f/zc,hz+(cam-y)*f/zc*0.55,f/zc]}
-function drawTree(px,py,s,night){ctx.fillStyle=night?'#0d2a1a':'#3b2a1a';ctx.fillRect(px-s*.06,py-s*.35,s*.12,s*.35);const g=ctx.createRadialGradient(px-s*.1,py-s*.7,s*.05,px,py-s*.6,s*.45);g.addColorStop(0,night?'#1d4a2c':'#4fae4f');g.addColorStop(1,night?'#0a2414':'#1f5e2a');ctx.fillStyle=g;ctx.beginPath();ctx.ellipse(px,py-s*.62,s*.32,s*.42,0,0,7);ctx.fill()}
-function flag(x,z,col){const[b0,b1,f]=proj(x,0,z);const h=Math.max(10,f*2.2);ctx.strokeStyle='#fff';ctx.lineWidth=Math.max(1,f*.04);ctx.beginPath();ctx.moveTo(b0,b1);ctx.lineTo(b0,b1-h);ctx.stroke();ctx.fillStyle=col||'#ff4b3e';ctx.beginPath();ctx.moveTo(b0,b1-h);ctx.lineTo(b0+h*.45,b1-h*.83);ctx.lineTo(b0,b1-h*.66);ctx.fill()}
-function ellipseAt(x,z,rad,fill){const[c0,c1,f]=proj(x,0,z);ctx.fillStyle=fill;ctx.beginPath();ctx.ellipse(c0,c1,rad*f,rad*f*0.22*Math.max(.6,4/((x+6)/10)),0,0,7);ctx.fill()}
-function draw(trail){
- if(window.GM3D){GM3D.update(state,course());return}
- const W=cv.clientWidth,H=cv.clientHeight,c=course();if(!W)return;
- const hz=H*0.38;
- let g=ctx.createLinearGradient(0,0,0,hz);g.addColorStop(0,c.sky[0]);g.addColorStop(1,c.sky[1]);ctx.fillStyle=g;ctx.fillRect(0,0,W,hz+1);
- if(c.night){ctx.fillStyle='#fff';for(let i=0;i<60;i++){ctx.globalAlpha=(i*37%10)/12;ctx.fillRect((i*137)%W,(i*71)%(hz*.8),1.5,1.5)}ctx.globalAlpha=1;
-  ['#ffffff22','#ffffff11'].forEach((col,i)=>{ctx.fillStyle=col;ctx.beginPath();ctx.moveTo(W*(.2+i*.6),0);ctx.lineTo(W*(.1+i*.6),hz);ctx.lineTo(W*(.35+i*.6),hz);ctx.fill()})}
- else{ctx.fillStyle='#ffffffcc';[[.2,.12,40],[.7,.08,55],[.5,.2,30]].forEach(([a,b,s])=>{ctx.beginPath();ctx.ellipse(W*a,H*b,s*1.6,s*.45,0,0,7);ctx.ellipse(W*a+s*.6,H*b-s*.2,s*.8,s*.4,0,0,7);ctx.fill()})}
- // colinas lejanas
- ctx.fillStyle=c.night?'#0f2a22':'#5c9c6a';ctx.beginPath();ctx.moveTo(0,hz);for(let i=0;i<=20;i++)ctx.lineTo(W*i/20,hz-12-14*Math.sin(i*1.3)-8*Math.cos(i*.7));ctx.lineTo(W,hz);ctx.fill();
- // césped con franjas
- for(let d=0;d<320;d+=10){const[,y0]=proj(d,0,0),[,y1]=proj(d+10,0,0);ctx.fillStyle=c.grass[(d/10)%2];ctx.fillRect(0,y1,W,y0-y1+1)}
- ctx.fillStyle=c.grass[0];const[,yb]=proj(0,0,0);ctx.fillRect(0,yb,W,H-yb);
- if(c.water){const[,y0]=proj(c.water[0],0,0),[,y1]=proj(c.water[1],0,0);const wg=ctx.createLinearGradient(0,y1,0,y0);wg.addColorStop(0,'#2f7fb8');wg.addColorStop(1,'#1d5f96');ctx.fillStyle=wg;ctx.fillRect(0,y1,W,y0-y1);ctx.strokeStyle='#ffffff44';for(let i=0;i<14;i++){const y=y1+(y0-y1)*i/14;ctx.beginPath();ctx.moveTo(W*(i*.13%1),y);ctx.lineTo(W*(i*.13%1)+30,y);ctx.stroke()}}
- // marcas de distancia
- ctx.font='600 13px Barlow';ctx.textAlign='center';
- for(let d=50;d<=300;d+=50){const[a,b]=proj(d,0,-24);ctx.fillStyle='#ffffffcc';ctx.fillText(Math.round(L(d))+' '+u(),a,b);const[e,f]=proj(d,0,24);ctx.fillText(Math.round(L(d))+' '+u(),e,f)}
- if(c.trees){for(let i=0;i<14;i++){const d=40+i*22;[-30,32].forEach((s,j)=>{const[a,b,f]=proj(d,0,s+((i*7+j*5)%9));drawTree(a,b,f*6,c.night)})}}
- if(c.bunker)ellipseAt(c.bunker[0],c.bunker[1],c.bunker[2],'#e8d39a');
- const tg=state.target?[state.target]:c.targets;
- tg.forEach(([d,z])=>{ellipseAt(d,z,state.game==='target'?14:8,'#6fd06f');if(state.game==='target'&&state.target){ellipseAt(d,z,9,'#ffffff55');ellipseAt(d,z,5,'#ffd23f88');ellipseAt(d,z,2,'#ff4b3e')}flag(d,z)});
- // tee
- const[tx,ty]=proj(0,0,0);ctx.fillStyle='#d9c49a';ctx.fillRect(tx-60,ty-4,120,8);
- // trayectoria
- const sh=trail||lastShot;
- if(sh){const n=sh.n??sh.pts.length;ctx.lineWidth=3;ctx.lineCap='round';
-  ctx.strokeStyle='#00000033';ctx.beginPath();sh.pts.slice(0,n).forEach(([x,,z],i)=>{const[a,b]=proj(x,0,z);i?ctx.lineTo(a,b):ctx.moveTo(a,b)});ctx.stroke();
-  const lg=ctx.createLinearGradient(0,0,W,0);lg.addColorStop(0,'#ffd23f');lg.addColorStop(1,'#ff4b3e');ctx.strokeStyle=lg;ctx.beginPath();sh.pts.slice(0,n).forEach(([x,y,z],i)=>{const[a,b]=proj(x,y,z);i?ctx.lineTo(a,b):ctx.moveTo(a,b)});ctx.stroke();
-  const p=sh.pts[Math.max(0,n-1)];if(p){const[a,b,f]=proj(p[0],p[1],p[2]);ctx.fillStyle='#fff';ctx.shadowColor='#fff';ctx.shadowBlur=12;ctx.beginPath();ctx.arc(a,b,Math.max(2.5,f*.25),0,7);ctx.fill();ctx.shadowBlur=0}
-  if(n>=sh.pts.length){const[a,b]=proj(sh.land[0]+sh.roll,0,sh.side);ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(a,b,4,0,7);ctx.fill()}}
-}
-function animate(sh,done){if(window.GM3D){GM3D.update(state,course());GM3D.shot(sh,()=>{lastShot=sh;done&&done()});return}cancelAnimationFrame(anim);let i=0;const step=()=>{i+=Math.max(1,sh.pts.length/90);sh.n=Math.min(sh.pts.length,Math.floor(i));draw(sh);if(sh.n<sh.pts.length)anim=requestAnimationFrame(step);else{lastShot=sh;done&&done()}};
- if(matchMedia('(prefers-reduced-motion: reduce)').matches){sh.n=sh.pts.length;draw(sh);lastShot=sh;done&&done()}else step()}
-
-/* ---------- Audio ---------- */
-let ac;function beep(f=880,d=.08,type='sine'){try{ac=ac||new AudioContext();const o=ac.createOscillator(),g=ac.createGain();o.type=type;o.frequency.value=f;g.gain.setValueAtTime(.2,ac.currentTime);g.gain.exponentialRampToValueAtTime(.001,ac.currentTime+d);o.connect(g).connect(ac.destination);o.start();o.stop(ac.currentTime+d)}catch(e){}}
-function thwack(){beep(180,.12,'triangle');setTimeout(()=>beep(1200,.05,'square'),10)}
-
-/* ---------- Resultado del golpe ---------- */
-function registerShot(m){
- const c=club(),indoor=$('#env').value==='indoor';
- const ballMph=m.ballMph??m.clubMph*c.smash;
- const launch=m.launch??c.launch;
- const spin=c.spin*(0.8+0.4*Math.min(1,launch/(c.launch*1.6)));
- const sh=simulate(ballMph,launch,spin,m.dir||0);
- const p=state.players[state.turn];
- const pts=score(sh,m);
- const row={pl:p.n,club:c.n,clubMph:m.clubMph,ballMph,launch,carry:sh.carry,total:sh.total,pts:pts.pts,tempo:m.tempo};
- state.hist.unshift(row);
- p.shots++;p.pts+=pts.pts;p.best=Math.max(p.best,sh.carry);store.set('players',state.players);
- showStats(row,sh,m);
- $('#banner').textContent=($('#env').value==='net'?'Red: vuelo proyectado · ':'')+pts.msg;
- thwack();
- animate(sh,()=>{if(state.players.length>1){state.turn=(state.turn+1)%state.players.length;renderPlayers()}if(state.game==='pin'||state.game==='target')newTarget(true)});
- renderHist();
-}
-function score(sh,m){
- const g=state.game,land=[sh.land[0]+sh.roll,sh.side];
- const d=state.target?Math.hypot(land[0]-state.target[0],land[1]-state.target[1])/YD:0,D=x=>F(x*YD,1);
- if(g==='pin'){const pts=d<2?10:d<5?5:d<10?2:0;return{pts,msg:`A ${D(d)} del hoyo · +${pts}`}}
- if(g==='target'){const pts=d<2?25:d<5?15:d<9?10:d<14?5:0;return{pts,msg:`${D(d)} del centro · +${pts}`}}
- if(g==='ladder'){const ok=d<3;const pts=ok?10*(state.ladder+1):0;if(ok){state.ladder=(state.ladder+1)%3}newTarget();return{pts,msg:ok?`¡Bien! a ${D(d)} · siguiente: ${F(state.target[0])}`:`A ${D(d)}, repite ${F(state.target[0])}`}}
- if(g==='speed'){const pts=Math.round(m.clubMph/10);return{pts,msg:`Swing a ${m.clubMph.toFixed(0)} mph · +${pts}`}}
- if(g==='tempo'){if(!m.tempo)return{pts:0,msg:'Ritmo: usa la cámara para medirlo'};const e=Math.abs(m.tempo-3);const pts=e<.25?10:e<.5?6:e<1?3:0;return{pts,msg:`Ritmo ${m.tempo.toFixed(1)}:1 · +${pts}`}}
- return{pts:0,msg:`Carry ${F(sh.carry)} · total ${F(sh.total)}`};
-}
-function showStats(r,sh,m){
- const items=[['Vel. palo',r.clubMph.toFixed(0),'mph'],['Vel. bola',r.ballMph.toFixed(0),'mph'],['Ángulo salida',r.launch.toFixed(1),'°'],['Carry',L(sh.carry).toFixed(0),u()],['Total',L(sh.total).toFixed(0),u()],['Altura máx.',L(sh.apex).toFixed(0),u()],['Desvío',(sh.side>=0?'D ':'I ')+L(Math.abs(sh.side)).toFixed(0),u()],['Tiempo vuelo',sh.time.toFixed(1),'s']];
- if(m.tempo)items.push(['Ritmo',m.tempo.toFixed(1),': 1']);
- $('#stats').innerHTML=items.map(([a,b,u])=>`<div class="stat"><small>${a}</small><b>${b}<i>${u}</i></b></div>`).join('');
- $('#hudCarry').textContent=F(sh.carry);$('#hudSub').textContent=`Total ${F(sh.total)} · ${r.ballMph.toFixed(0)} mph · ${r.launch.toFixed(0)}°`;
-}
-function renderHist(){$('#hist tbody').innerHTML=state.hist.slice(0,30).map(r=>`<tr><td>${esc(r.pl)}</td><td>${esc(r.club)}</td><td>${r.clubMph.toFixed(0)}</td><td>${r.ballMph.toFixed(0)}</td><td>${r.launch.toFixed(1)}°</td><td>${F(r.carry)}</td><td>${F(r.total)}</td><td>${r.pts}</td></tr>`).join('')}
-
-/* ---------- Cámara y análisis de movimiento ---------- */
-const vid=$('#vid'),ov=$('#ov'),octx=ov.getContext('2d');
-const SW=160,SH=120,work=document.createElement('canvas');work.width=SW;work.height=SH;const wctx=work.getContext('2d',{willReadFrequently:true});
-let stream=null,prev=null,loop=null,hist=[],swing=null,cooldown=0,facing='environment';
-async function startCam(f){
- stopAll();facing=f;
- try{stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:f,frameRate:{ideal:60},width:{ideal:1280}},audio:false});
-  vid.srcObject=stream;await vid.play();window.GM3D&&GM3D.setVideo(vid);$('#camLbl').textContent=f==='user'?'Cámara frontal · en vivo':'Cámara trasera · en vivo';$('#camBox').classList.add('show');$('#banner').textContent='Cámara lista: colócate y haz tu swing';run();}
- catch(e){$('#banner').textContent='Sin acceso a la cámara aquí: usa "Grabar / subir video"';}
-}
-function stopAll(){window.GM3D&&GM3D.setVideo(null);cancelAnimationFrame(loop);if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;vid.pause();vid.removeAttribute('src');vid.srcObject=null;prev=null;hist=[];swing=null;$('#camBox').classList.remove('show')}
-$('#camBack').onclick=()=>startCam('environment');
-$('#camFront').onclick=()=>startCam('user');
-$('#stop').onclick=()=>{stopAll();$('#banner').textContent='Detenido'};
-$('#vidBtn').onclick=()=>$('#file').click();
-$('#file').onchange=e=>{const f=e.target.files[0];if(!f)return;stopAll();vid.src=URL.createObjectURL(f);vid.muted=true;vid.playbackRate=0.5;$('#camLbl').textContent='Video · cámara lenta';$('#camBox').classList.add('show');window.GM3D&&GM3D.setVideo(vid);vid.play().then(run).catch(()=>{});$('#banner').textContent='Analizando video…';vid.onended=()=>{cancelAnimationFrame(loop);if(!swing&&!state.hist.length)$('#banner').textContent='No se detectó swing: prueba más cerca o con más luz'}};
-
-function frameTime(){return vid.srcObject?performance.now()/1000:vid.currentTime}
-function run(){
- const tick=()=>{loop=requestAnimationFrame(tick);if(vid.readyState<2)return;analyze()};tick();
-}
-function analyze(){
- wctx.save();if(facing==='user'&&vid.srcObject){wctx.translate(SW,0);wctx.scale(-1,1)}wctx.drawImage(vid,0,0,SW,SH);wctx.restore();
- const img=wctx.getImageData(0,0,SW,SH).data,t=frameTime();
- const g=new Uint8Array(SW*SH);for(let i=0,j=0;i<g.length;i++,j+=4)g[i]=(img[j]*3+img[j+1]*6+img[j+2])/10;
- ov.width=ov.clientWidth;ov.height=ov.clientHeight;octx.clearRect(0,0,ov.width,ov.height);
- if(!prev){prev=g;return}
- const th=+$('#sens').value;let n=0,sx=0,sy=0,minY=SH;const bright=[];
- for(let y=0;y<SH;y+=1)for(let x=0;x<SW;x+=1){const i=y*SW+x,d=Math.abs(g[i]-prev[i]);if(d>th){n++;sx+=x;sy+=y;if(y<minY)minY=y;if(g[i]>215)bright.push([x,y])}}
- prev=g;
- const energy=n/(SW*SH);
- const cx=n?sx/n:0,cy=n?sy/n:0;
- hist.push({t,e:energy,cx,cy,top:minY,bright});if(hist.length>240)hist.shift();
- // dibujar
- const kx=ov.width/SW,ky=ov.height/SH;
- if(n){octx.fillStyle='#ffd23f';octx.beginPath();octx.arc(cx*kx,cy*ky,6,0,7);octx.fill()}
- octx.fillStyle='#000a';octx.fillRect(0,ov.height-8,ov.width,8);octx.fillStyle=energy>.06?'#ff4b3e':'#6fd06f';octx.fillRect(0,ov.height-8,Math.min(1,energy*6)*ov.width,8);
- if(cooldown>t)return;
- detectSwing(t);
-}
-function detectSwing(t){
- // swing = periodo de movimiento sostenido que termina con pico fuerte (impacto)
- const recent=hist.filter(h=>t-h.t<2.5);if(recent.length<8)return;
- const peak=recent.reduce((a,b)=>b.e>a.e?b:a);
- const last=recent[recent.length-1];
- if(peak.e<0.045||last.e>peak.e*0.35||t-peak.t<0.25)return;
- const start=recent.find(h=>h.e>0.008&&h.t>peak.t-2.2)||recent[0];
- // backswing: desde inicio hasta el punto más alto del movimiento; downswing: desde ahí hasta el pico
- const pre=recent.filter(h=>h.t>=start.t&&h.t<=peak.t&&h.e>0.005);
- const topF=pre.reduce((a,b)=>b.top<a.top?b:a,pre[0]||peak);
- const back=Math.max(.05,topF.t-start.t),down=Math.max(.05,peak.t-topF.t);
- const tempo=Math.min(6,back/down);
- // velocidad: desplazamiento máximo del centroide alrededor del pico
- const win=recent.filter(h=>Math.abs(h.t-peak.t)<.12&&h.e>0.01);let v=0;
- for(let i=1;i<win.length;i++){const a=win[i-1],b=win[i],dt=Math.max(1/240,b.t-a.t);v=Math.max(v,Math.hypot(b.cx-a.cx,b.cy-a.cy)/dt)}
- const dist=+$('#dist').value,fovW=2*dist*Math.tan(32*Math.PI/180);
- const mps=v*fovW/SW*2.4; // centroide del área en movimiento ≈ 40% de la velocidad de la cabeza del palo
- let clubMph=Math.max(35,Math.min(130,mps*2.237||70));
- let launch=null,ballMph=null;
- if($('#mode').value==='ball'){
-  // rastreo de bola: puntos brillantes después del impacto
-  const win2=$('#env').value==='net'?.1:.25; // con red: solo los primeros cuadros antes de que la bola llegue a la red
-  const after=recent.filter(h=>h.t>peak.t&&h.t<peak.t+win2&&h.bright.length);
-  const path=after.map(h=>{const b=h.bright;return[b.reduce((s,p)=>s+p[0],0)/b.length,b.reduce((s,p)=>s+p[1],0)/b.length,h.t]});
-  if(path.length>=2){const a=path[0],b=path[path.length-1];const dx=Math.abs(b[0]-a[0]),dy=a[1]-b[1];
-   if(dx+Math.abs(dy)>3){launch=Math.max(1,Math.min(55,Math.atan2(dy,dx)*180/Math.PI));const bv=Math.hypot(dx,dy)/Math.max(.01,b[2]-a[2])*fovW/SW*2.237;if(bv>20&&bv<200)ballMph=bv}}
- }
- if(ballMph&&ballMph<clubMph*1.05)clubMph=ballMph/club().smash;
- cooldown=t+2.2;hist=[];
- swing={clubMph,tempo};
- registerShot({clubMph,ballMph,launch,tempo,dir:(Math.random()-.5)*6});
-}
-$('#manualHit').onclick=()=>registerShot({clubMph:+$('#mClub').value,launch:+$('#mLaunch').value,dir:+$('#mDir').value,ballMph:+$('#mClub').value*club().smash});
-
-/* ---------- Juegos, campos, jugadores ---------- */
-function newTarget(silent){
- const g=state.game;
- if(g==='pin'){const c=course();const base=c.targets[Math.floor(Math.random()*c.targets.length)];state.target=[Math.round(base[0]*(.85+Math.random()*.3)),Math.round((Math.random()-.5)*10)]}
- else if(g==='target'){state.target=[Math.round(club().launch>25?40:60+Math.random()*90),0]}
- else if(g==='ladder'){state.target=[[10,20,30][state.ladder]*YD,0]}
- else state.target=null;
- const name=GAMES.find(x=>x.id===g).n;
- $('#hudGame').textContent=`${name} · ${course().n}`+(state.target?` · bandera a ${F(state.target[0])}`:'');
- if(!silent)$('#banner').textContent=GAMES.find(x=>x.id===g).d;
- draw();
-}
-function renderGames(){$('#gameList').innerHTML=GAMES.map(g=>`<div class="card ${g.id===state.game?'sel':''}"><h3>${g.n}</h3><p>${g.d}</p><button class="pri" data-g="${g.id}">Jugar</button></div>`).join('')}
-$('#gameList').onclick=e=>{const id=e.target.dataset.g;if(!id)return;state.game=id;state.ladder=0;
- if(id==='ladder'){state.course='chip';$('#club').value='SW'}if(id==='speed')$('#mode').value='noball';
- renderGames();renderCourses();show('monitor');newTarget()};
-function renderCourses(){$('#courseList').innerHTML=COURSES.map(c=>`<div class="card ${c.id===state.course?'sel':''}"><h3>${c.n}</h3><p>${c.d}</p><button class="pri" data-c="${c.id}">Usar</button></div>`).join('')}
-$('#courseList').onclick=e=>{const id=e.target.dataset.c;if(!id)return;state.course=id;if(id==='indoor')$('#env').value='net';renderCourses();show('monitor');newTarget()};
-function renderPlayers(){
- $('#pTable').innerHTML=state.players.map((p,i)=>`<tr><td>${i===state.turn?'▶ ':''}${esc(p.n)}</td><td>${p.shots}</td><td>${p.pts}</td><td>${F(p.best)}</td><td>${state.players.length>1?`<button data-del="${i}">Quitar</button>`:''}</td></tr>`).join('');
- $('#turnTag').textContent='Turno: '+state.players[state.turn].n;
-}
-$('#addP').onclick=()=>{const n=$('#pName').value.trim()||('Jugador '+(state.players.length+1));state.players.push({n,shots:0,pts:0,best:0});$('#pName').value='';store.set('players',state.players);renderPlayers()};
-$('#pTable').onclick=e=>{const i=e.target.dataset.del;if(i==null)return;state.players.splice(+i,1);state.turn=0;store.set('players',state.players);renderPlayers()};
-$('#resetScores').onclick=()=>{state.players.forEach(p=>{p.shots=0;p.pts=0;p.best=0});state.turn=0;store.set('players',state.players);renderPlayers()};
-function show(t){document.querySelectorAll('main>section').forEach(s=>s.hidden=s.id!==t);document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.t===t));if(t==='monitor')requestAnimationFrame(size)}
-$('#tabs').onclick=e=>{if(e.target.dataset.t)show(e.target.dataset.t)};
-
-$('#unit').value=UNIT;$('#unit').onchange=()=>{UNIT=$('#unit').value;try{localStorage.setItem('gm_unit',UNIT)}catch(e){}renderHist();renderPlayers();newTarget(true);if(lastShot&&state.hist[0])showStats(state.hist[0],lastShot,state.hist[0])};
-$('#view').onchange=()=>window.GM3D&&GM3D.setView($('#view').value);
-addEventListener('gm3d',()=>{GM3D.setView($('#view').value);draw();if(vid.srcObject||vid.src)GM3D.setVideo(vid)});
-renderGames();renderCourses();renderPlayers();newTarget(true);size();
-$('#stats').innerHTML=['Vel. palo','Vel. bola','Ángulo salida','Carry','Total','Altura máx.'].map(a=>`<div class="stat"><small>${a}</small><b>—</b></div>`).join('');
-if('serviceWorker' in navigator&&location.protocol==='https:'&&!/claude/.test(location.host))navigator.serviceWorker.register('sw.js').catch(()=>{});
-}
-</script>
-<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.171.0/build/three.module.min.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.171.0/examples/jsm/"}}</script>
-<script type="module">
-import * as THREE from 'three';
-import {Sky} from 'three/addons/objects/Sky.js';
-const stage=document.querySelector('.stage');
-const R=new THREE.WebGLRenderer({antialias:true});
-R.setPixelRatio(Math.min(devicePixelRatio,2));R.toneMapping=THREE.ACESFilmicToneMapping;R.toneMappingExposure=0.9;R.shadowMap.enabled=true;R.shadowMap.type=THREE.PCFSoftShadowMap;
-Object.assign(R.domElement.style,{position:'absolute',inset:0,width:'100%',height:'100%'});stage.insertBefore(R.domElement,stage.children[1]);
-document.querySelector('#range').style.visibility='hidden';
-const S=new THREE.Scene(),cam=new THREE.PerspectiveCamera(55,1,0.05,2000);
-// coordenadas: x = lado, y = altura, -z = hacia el objetivo
-const P=(d,h,s)=>new THREE.Vector3(s,h,-d);
-const sky=new Sky();sky.scale.setScalar(4000);S.add(sky);
-const su=sky.material.uniforms;su.turbidity.value=4;su.rayleigh.value=1.2;su.mieCoefficient.value=0.004;su.mieDirectionalG.value=0.8;
-const hemi=new THREE.HemisphereLight(0xcfe8ff,0x2d5a27,0.9);S.add(hemi);
-const sun=new THREE.DirectionalLight(0xfff2dd,2.2);sun.castShadow=true;sun.shadow.mapSize.setScalar(2048);Object.assign(sun.shadow.camera,{left:-60,right:60,top:60,bottom:-60,far:400});S.add(sun,sun.target);
-function tex(draw,w=512,h=512,rep=1){const c=document.createElement('canvas');c.width=w;c.height=h;draw(c.getContext('2d'),w,h);const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;t.wrapS=t.wrapT=THREE.RepeatWrapping;t.anisotropy=8;return t}
-function grassTex(a,b){return tex((g,w,h)=>{for(let i=0;i<8;i++){g.fillStyle=i%2?a:b;g.fillRect(0,i*h/8,w,h/8)}const im=g.getImageData(0,0,w,h);for(let i=0;i<im.data.length;i+=4){const n=(Math.random()-.5)*22;im.data[i]+=n;im.data[i+1]+=n;im.data[i+2]+=n*.5}g.putImageData(im,0,0)})}
-const world=new THREE.Group();S.add(world);
-const fx=new THREE.Group();S.add(fx); // trayectoria y bola: siempre visibles (también en AR)
-const ball=new THREE.Mesh(new THREE.SphereGeometry(0.11,24,16),new THREE.MeshStandardMaterial({color:0xffffff,roughness:.35,emissive:0x333333}));ball.castShadow=true;fx.add(ball);
-const trailMat=new THREE.MeshBasicMaterial({color:0xffd23f,transparent:true,opacity:.95});let trail=null;
-const landRing=new THREE.Mesh(new THREE.RingGeometry(0.6,0.9,40),new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:.9,side:2}));landRing.rotation.x=-Math.PI/2;landRing.visible=false;fx.add(landRing);
-const flags=[];
-function label(txt){const t=tex((g,w,h)=>{g.fillStyle='#ffffffee';g.roundRect(8,8,w-16,h-16,40);g.fill();g.fillStyle='#0b3d2a';g.font='800 120px Barlow Condensed,sans-serif';g.textAlign='center';g.textBaseline='middle';g.fillText(txt,w/2,h/2+6)},512,256);const s=new THREE.Sprite(new THREE.SpriteMaterial({map:t}));s.scale.set(6,3,1);return s}
-function flag(d,s){const g=new THREE.Group();const pole=new THREE.Mesh(new THREE.CylinderGeometry(.04,.04,3,8),new THREE.MeshStandardMaterial({color:0xffffff}));pole.position.y=1.5;pole.castShadow=true;
- const fg=new THREE.PlaneGeometry(1.1,.7,10,4);fg.translate(.55,0,0);const f=new THREE.Mesh(fg,new THREE.MeshStandardMaterial({color:0xff4b3e,side:2}));f.position.y=2.6;g.add(pole,f);g.position.copy(P(d,0,s));flags.push(f);return g}
-function disc(r,col,y=0.02,sx=1){const m=new THREE.Mesh(new THREE.CircleGeometry(r,48),new THREE.MeshStandardMaterial({color:col,roughness:.9}));m.rotation.x=-Math.PI/2;m.scale.x=sx;m.position.y=y;m.receiveShadow=true;return m}
-const trunkG=new THREE.CylinderGeometry(.25,.35,3,6),crownG=new THREE.IcosahedronGeometry(2.6,1);
-let ground;
-function build(c,target,game){
- world.clear();flags.length=0;
- const night=!!c.night;
- sky.visible=!night;S.background=night?new THREE.Color(0x070d1f):null;S.fog=new THREE.Fog(night?0x070d1f:0xcfe3ee,150,700);
- const el=night?-5:c.id==='island'?8:35;sun.position.copy(new THREE.Vector3().setFromSphericalCoords(200,THREE.MathUtils.degToRad(90-el),Math.PI*0.8));su.sunPosition.value.copy(sun.position);
- sun.intensity=night?0.4:2.2;hemi.intensity=night?0.35:0.9;
- const gt=grassTex(c.grass[0],c.grass[1]);gt.repeat.set(1,60);
- ground=new THREE.Mesh(new THREE.PlaneGeometry(400,800),new THREE.MeshStandardMaterial({map:gt,roughness:1}));ground.rotation.x=-Math.PI/2;ground.position.z=-380;ground.receiveShadow=true;world.add(ground);
- if(c.water){const w=new THREE.Mesh(new THREE.PlaneGeometry(400,c.water[1]-c.water[0]),new THREE.MeshStandardMaterial({color:0x2f8fd0,roughness:.15,metalness:.1}));w.rotation.x=-Math.PI/2;w.position.set(0,.03,-(c.water[0]+c.water[1])/2);world.add(w);
-  const isl=disc(16,0x3c9447,.06);isl.position.z=-130;world.add(isl)}
- if(c.bunker){const b=disc(c.bunker[2],0xe8d39a,.04,1.6);b.position.copy(P(c.bunker[0],.04,c.bunker[1]));world.add(b)}
- const tg=target?[target]:c.targets;
- tg.forEach(([d,s])=>{const big=game==='target'&&target;const gr=disc(big?14:(d<40?5:9),0x6fd06f,.05);gr.position.copy(P(d,.05,s));world.add(gr);
-  if(big)[[9,0xffffff],[5,0xffd23f],[2,0xff4b3e]].forEach(([r,col],i)=>{const k=disc(r,col,.06+i*.01);k.position.copy(P(d,.06+i*.01,s));world.add(k)});world.add(flag(d,s))});
- const U=window.GMU.u(),k=U==='yd'?0.9144:1;for(let n=50;n<=300;n+=50)[-26,26].forEach(s=>{const l=label(n+' '+U);l.position.copy(P(n*k,1.8,s));world.add(l)});
- if(c.trees){const n=40,tr=new THREE.InstancedMesh(trunkG,new THREE.MeshStandardMaterial({color:0x4a3420}),n),cr=new THREE.InstancedMesh(crownG,new THREE.MeshStandardMaterial({color:night?0x163a22:0x2f7a35,flatShading:true}),n);const o=new THREE.Object3D();
-  for(let i=0;i<n;i++){const side=i%2?1:-1,d=20+(i>>1)*15,s=side*(34+(i*7%11)),k=.8+(i*13%7)/10;o.position.copy(P(d,1.5*k,s));o.scale.setScalar(k);o.updateMatrix();tr.setMatrixAt(i,o.matrix);o.position.y=4.2*k;o.updateMatrix();cr.setMatrixAt(i,o.matrix)}
-  tr.castShadow=cr.castShadow=true;world.add(tr,cr)}
- const mat=new THREE.Mesh(new THREE.BoxGeometry(1.6,.04,1.6),new THREE.MeshStandardMaterial({color:0x1f8a3a,roughness:.8}));mat.position.y=.02;mat.receiveShadow=true;world.add(mat);
- const bay=new THREE.Mesh(new THREE.BoxGeometry(14,.3,4),new THREE.MeshStandardMaterial({color:0xd9c49a}));bay.position.set(0,-.13,1.5);world.add(bay);
- if(night)[-30,30].forEach(x=>{const l=new THREE.SpotLight(0xffffff,4000,400,.5,.6);l.position.set(x,25,5);l.target.position.set(0,0,-150);world.add(l,l.target)});
- screen=new THREE.Mesh(new THREE.PlaneGeometry(16,9),new THREE.MeshBasicMaterial({color:0x111111,map:vtex||null}));screen.position.set(-22,8,-40);screen.rotation.y=0.45;screen.visible=view==='screen';world.add(screen);
- const frame=new THREE.Mesh(new THREE.BoxGeometry(16.8,9.8,.4),new THREE.MeshStandardMaterial({color:0x222222}));frame.position.set(0,0,-.25);screen.add(frame);
- if(!shot){ball.position.set(0,.11,0);landRing.visible=false}
-}
-let screen=null,vtex=null,view='field',shot=null,camGoal=new THREE.Vector3(0,1.7,6),lookGoal=new THREE.Vector3(0,1,-60),look=lookGoal.clone();
-cam.position.copy(camGoal);
-function applyView(){world.visible=view!=='ar';S.background=view==='ar'&&vtex?vtex:(sky.visible?null:S.background);sky.visible=view!=='ar'&&!(lastC&&lastC.night);if(screen){screen.visible=view==='screen';screen.material.map=vtex;screen.material.color.set(vtex?0xffffff:0x111111);screen.material.needsUpdate=true}}
-let lastC=null,lastKey='';
-window.GM3D={
- update(st,c){const key=c.id+'|'+st.game+'|'+(st.target||'')+'|'+window.GMU.u();if(key!==lastKey){lastKey=key;lastC=c;build(c,st.target,st.game);applyView()}},
- setVideo(v){vtex=v?new THREE.VideoTexture(v):null;if(vtex)vtex.colorSpace=THREE.SRGBColorSpace;applyView()},
- setView(v){view=v;applyView();const m=document.querySelector('#miniLbl');m.style.display=(v==='aerial'||v==='ar')?'none':'';},
- shot(sh,done){
-  shot={sh,i:0,done};if(trail){fx.remove(trail);trail.geometry.dispose()}trail=null;landRing.visible=false;
- }
+'use strict';
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const YD = 0.9144;
+let UNIT = 'yd';
+try { UNIT = localStorage.getItem('gm_unit') || 'yd'; } catch (e) { UNIT = 'yd'; }
+if (UNIT !== 'm' && UNIT !== 'yd') UNIT = 'yd';
+const L = (m) => UNIT === 'yd' ? m / YD : m;
+const u = () => UNIT === 'yd' ? 'yd' : 'm';
+const F = (m, d = 0) => L(m).toFixed(d) + ' ' + u();
+window.GMU = { L, u, F };
+const store = {
+  get(k, d) { try { return JSON.parse(localStorage.getItem('gm_' + k)) ?? d; } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem('gm_' + k, JSON.stringify(v)); } catch (e) {} }
 };
-const clock=new THREE.Clock(),top=new THREE.PerspectiveCamera(45,1.33,1,3000);
-function size(){const w=stage.clientWidth,h=stage.clientHeight;if(!w)return;R.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix()}
-new ResizeObserver(size).observe(stage);size();
-const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
-R.setAnimationLoop(()=>{
- const dt=Math.min(.05,clock.getDelta()),t=clock.elapsedTime;
- flags.forEach(f=>{const p=f.geometry.attributes.position;for(let i=0;i<p.count;i++){const x=p.getX(i);p.setZ(i,Math.sin(t*4+x*4)*.08*x)}p.needsUpdate=true});
- if(shot){const {sh}=shot,pts=sh.pts;shot.i=reduce?pts.length:Math.min(pts.length,shot.i+dt*pts.length/3.2);
-  const n=Math.max(2,Math.floor(shot.i)),cur=pts[n-1],v=P(cur[0],cur[1]+.11,cur[2]);ball.position.copy(v);
-  if(trail){fx.remove(trail);trail.geometry.dispose()}
-  const curve=new THREE.CatmullRomCurve3(pts.slice(0,n).filter((_,i)=>i%2==0||i==n-1).map(p=>P(p[0],p[1]+.11,p[2])));
-  if(curve.points.length>1){trail=new THREE.Mesh(new THREE.TubeGeometry(curve,Math.min(200,n),view==='aerial'?.7:.14,6),trailMat);fx.add(trail)}
-  if(view!=='ar'){camGoal.set(v.x+22,Math.max(3,v.y*.7+3),v.z+26);lookGoal.copy(v)}
-  if(shot.i>=pts.length){const L=P(sh.land[0]+sh.roll,.08,sh.side);ball.position.set(L.x,.11,L.z);landRing.position.copy(L);landRing.visible=true;lookGoal.copy(L);camGoal.set(L.x+18,9,L.z+26);const d=shot.done;shot=null;d&&d()}}
- if(view==='ar'){camGoal.set(0,1.2,4);lookGoal.set(0,6,-60)}
- if(view==='aerial'){const f=ball.position;camGoal.set(f.x,Math.max(70,-f.z*.55+40),f.z+25);lookGoal.set(f.x,0,f.z-20)}
- cam.position.lerp(camGoal,reduce?1:dt*2.5);look.lerp(lookGoal,reduce?1:dt*3);cam.lookAt(look);
- landRing.scale.setScalar((view==='aerial'?3:1)*(1+Math.sin(t*4)*.15));
- R.setScissorTest(false);R.setViewport(0,0,stage.clientWidth,stage.clientHeight);R.render(S,cam);
- if(view!=='aerial'&&view!=='ar'){const w=Math.round(stage.clientWidth*.32),h=Math.round(w*.75),x=stage.clientWidth-w-10,y=stage.clientHeight-h-10;const f=ball.position;top.position.set(f.x,Math.max(90,-f.z*.6+60),f.z-10);top.lookAt(f.x,0,f.z-40);top.aspect=w/h;top.updateProjectionMatrix();R.setScissorTest(true);R.setScissor(x,y,w,h);R.setViewport(x,y,w,h);const bg=S.background;R.render(S,top);R.setScissorTest(false)}
-});
-const miniLbl=document.querySelector('#miniLbl');
-window.dispatchEvent(new Event('gm3d'));
-</script>
+function storedNum(key, d, min, max) {
+  const n = +store.get(key, d);
+  if (!Number.isFinite(n)) return d;
+  return Math.min(max, Math.max(min, n));
+}
+function banner(text) {
+  const el = $('#banner');
+  el.textContent = text;
+  el.dataset.lock = '1';
+}
 
+const CLUBS = [
+  { id: 'D', n: 'Driver', smash: 1.48, launch: 12, spin: 2600, loft: 10.5 },
+  { id: '3W', n: 'Madera 3', smash: 1.46, launch: 11, spin: 3600, loft: 15 },
+  { id: '5i', n: 'Hierro 5', smash: 1.38, launch: 13, spin: 5300, loft: 24 },
+  { id: '7i', n: 'Hierro 7', smash: 1.33, launch: 16, spin: 7000, loft: 31 },
+  { id: '9i', n: 'Hierro 9', smash: 1.28, launch: 21, spin: 8600, loft: 40 },
+  { id: 'PW', n: 'Pitching wedge', smash: 1.24, launch: 25, spin: 9300, loft: 46 },
+  { id: 'SW', n: 'Sand wedge', smash: 1.18, launch: 32, spin: 10000, loft: 56 },
+  { id: 'LW', n: 'Lob wedge', smash: 1.12, launch: 38, spin: 10500, loft: 60 }
+];
+const COURSES = [
+  { id: 'range', n: 'Campo de prácticas', d: 'Calle abierta con banderas cada 50 yardas.', sky: ['#5fb0e8', '#cbe8f5'], grass: ['#3f9b4b', '#358a41'], targets: [[50, -8], [100, 6], [150, -4], [200, 8], [250, 0]].map(([d, z]) => [d * YD, z]), trees: true, water: null },
+  { id: 'chip', n: 'Zona de chipping', d: 'Green corto, banderas a 10, 20 y 30 yardas, bunker adelante.', sky: ['#7cc3ea', '#e2f2fa'], grass: ['#4daa55', '#44994b'], targets: [[10, -2], [20, 3], [30, -1]].map(([d, z]) => [d * YD, z]), trees: true, bunker: [16, -6, 4], water: null },
+  { id: 'island', n: 'Green isla', d: 'Par 3 de 140 yardas sobre el agua.', sky: ['#f6a35c', '#ffe2b8'], grass: ['#3c9447', '#347f3d'], targets: [[140 * YD, 0]], trees: true, water: [60, 170] },
+  { id: 'indoor', n: 'Simulador interior', d: 'Sala oscura con luces. El dibujo no mide por sí solo.', sky: ['#0b1530', '#22305a'], grass: ['#1f6b3a', '#1a5b31'], targets: [[100, 0], [175, 0], [250, 0]].map(([d, z]) => [d * YD, z]), trees: false, water: null, night: true }
+];
+const GAMES = [
+  { id: 'free', n: 'Práctica libre', d: 'Mira los números de cada golpe. No suma puntos.' },
+  { id: 'pin', n: 'Más cerca del hoyo', d: 'La bandera cambia de lugar. 10 puntos a menos de 2 yd, 5 a menos de 5 yd y 2 a menos de 10 yd.' },
+  { id: 'target', n: 'Diana de distancia', d: 'Anillos en un green: 25, 15, 10 o 5 puntos según la distancia al centro.' },
+  { id: 'ladder', n: 'Escalera de chipping', d: '10, 20 y 30 yardas, en ese orden. Avanza si la bola queda a menos de 3 yardas.' },
+  { id: 'speed', n: 'Reto de velocidad', d: 'Sin bola. Gana el swing más rápido. Sirve en la casa.' },
+  { id: 'tempo', n: 'Ritmo 3:1', d: 'La subida debería durar cerca de tres veces la bajada. Se mide con la cámara o con un video.' }
+];
+const METRICS = ['Vel. palo', 'Vel. bola', 'Ángulo', 'Desvío', 'Altura', 'Tiempo'];
+const VIEW_NAMES = { field: 'Desde atrás', aerial: 'Desde arriba', screen: 'Pantalla', ar: 'Sobre la cámara' };
+
+function normPlayers(list) {
+  if (!Array.isArray(list) || !list.length) return [{ n: 'Jugador 1', shots: 0, pts: 0, best: 0 }];
+  return list.slice(0, 8).map((p) => ({
+    n: String((p && p.n) || 'Jugador').replace(/\s+/g, ' ').trim().slice(0, 24) || 'Jugador',
+    shots: Math.max(0, Math.round(+p.shots) || 0),
+    pts: Math.max(0, Math.round(+p.pts) || 0),
+    best: Math.max(0, +p.best || 0)
+  }));
+}
+function normHist(list) {
+  if (!Array.isArray(list)) return [];
+  const sources = ['prueba', 'video', 'camara'];
+  const out = [];
+  for (const r of list) {
+    if (!r || typeof r.pl !== 'string') continue;
+    const num = (v) => { const n = +v; return Number.isFinite(n) ? n : 0; };
+    out.push({
+      pl: String(r.pl).slice(0, 24),
+      club: String(r.club || '').slice(0, 40),
+      clubMph: num(r.clubMph),
+      ballMph: num(r.ballMph),
+      launch: num(r.launch),
+      carry: num(r.carry),
+      total: num(r.total),
+      apex: num(r.apex),
+      time: num(r.time),
+      side: num(r.side),
+      sideKnown: !!r.sideKnown,
+      tempo: r.tempo == null || !Number.isFinite(+r.tempo) ? null : +r.tempo,
+      pts: r.pts == null || !Number.isFinite(+r.pts) ? null : +r.pts,
+      game: String(r.game || 'free'),
+      ballEst: !!r.ballEst,
+      launchEst: !!r.launchEst,
+      source: sources.includes(r.source) ? r.source : 'camara',
+      net: !!r.net
+    });
+  }
+  return out.slice(0, 40);
+}
+
+let courseId = store.get('course', 'range');
+if (!COURSES.some((c) => c.id === courseId)) courseId = 'range';
+let gameId = store.get('game', 'free');
+if (!GAMES.some((g) => g.id === gameId)) gameId = 'free';
+let ladder = store.get('ladder', 0);
+if (ladder !== 0 && ladder !== 1 && ladder !== 2) ladder = 0;
+const players = normPlayers(store.get('players', null));
+let turn = store.get('turn', 0);
+if (!Number.isInteger(turn) || turn < 0 || turn >= players.length) turn = 0;
+const state = { course: courseId, game: gameId, players, turn, target: null, ladder, hist: normHist(store.get('hist', [])) };
+const club = () => CLUBS.find((c) => c.id === $('#club').value) || CLUBS[3];
+const course = () => COURSES.find((c) => c.id === state.course) || COURSES[0];
+
+$('#club').innerHTML = CLUBS.map((c) => `<option value="${c.id}">${esc(c.n)}</option>`).join('');
+const savedClub = store.get('club', '7i');
+$('#club').value = CLUBS.some((c) => c.id === savedClub) ? savedClub : '7i';
+function pick(id, key, allowed, fallback) {
+  const v = store.get(key, fallback);
+  $(id).value = allowed.includes(v) ? v : fallback;
+}
+pick('#mode', 'mode', ['ball', 'noball'], 'ball');
+pick('#view', 'view', ['field', 'aerial', 'screen', 'ar'], 'field');
+pick('#env', 'env', ['range', 'net', 'indoor'], 'range');
+if ($('#env').value === 'indoor') $('#mode').value = 'noball';
+$('#unit').value = UNIT;
+$('#dist').value = storedNum('dist', 2, 0.5, 6);
+$('#sens').value = storedNum('sens', 28, 10, 60);
+$('#mClub').value = storedNum('mClub', 80, 20, 130);
+$('#mDir').value = storedNum('mDir', 0, -15, 15);
+const launchSaved = store.get('mLaunch', null);
+$('#mLaunch').value = launchSaved == null ? club().launch : Math.min(50, Math.max(2, +launchSaved || club().launch));
+
+function simulate(ballMph, launchDeg, spin, dirDeg) {
+  const v0 = Math.max(0, ballMph) * 0.44704;
+  const la = launchDeg * Math.PI / 180;
+  const dir = dirDeg * Math.PI / 180;
+  let x = 0, y = 0, z = 0;
+  let vx = v0 * Math.cos(la) * Math.cos(dir);
+  let vy = v0 * Math.sin(la);
+  let vz = v0 * Math.cos(la) * Math.sin(dir);
+  const m = 0.0459, r = 0.02135, A = Math.PI * r * r, rho = 1.2, dt = 0.01;
+  const pts = [];
+  let apex = 0, t = 0;
+  const w = spin * 2 * Math.PI / 60;
+  while (y >= 0 && t < 12) {
+    const v = Math.hypot(vx, vy, vz);
+    if (v < 0.05) break;
+    const S = r * w / v;
+    const Cd = 0.19 + 0.45 * S;
+    const Cl = Math.min(0.3, 1.2 * S);
+    const k = 0.5 * rho * A * v / m;
+    vx += (-k * Cd * vx) * dt;
+    vz += (-k * Cd * vz) * dt;
+    vy += (-9.81 - k * Cd * vy + k * Cl * Math.hypot(vx, vz)) * dt;
+    x += vx * dt; y += vy * dt; z += vz * dt; t += dt;
+    if (y > apex) apex = y;
+    if (Math.round(t * 100) % 3 === 0) pts.push([x, Math.max(0, y), z]);
+  }
+  if (pts.length < 2) { pts.length = 0; pts.push([0, 0, 0], [Math.max(0, x), 0, z]); }
+  const carry = Math.max(0, x);
+  const desc = Math.atan2(-vy, Math.hypot(vx, vz) || 1);
+  const roll = Math.max(0, carry * (0.14 - desc * 0.17) * (spin < 4000 ? 1.3 : 0.6));
+  const total = carry + roll;
+  const side = carry > 0.4 ? z + (z / carry) * roll : z;
+  return { pts, carry, total, apex, time: t, roll, side, land: [carry, z] };
+}
+
+const cv = $('#range');
+const ctx = cv.getContext('2d');
+let anim = 0;
+let flatShot = null;
+function size() {
+  const r = cv.getBoundingClientRect();
+  const d = Math.min(devicePixelRatio || 1, 2);
+  const w = Math.max(1, r.width);
+  const h = Math.max(1, r.height);
+  cv.width = Math.round(w * d);
+  cv.height = Math.round(h * d);
+  ctx.setTransform(d, 0, 0, d, 0, 0);
+  draw();
+}
+new ResizeObserver(() => size()).observe($('.stage'));
+function proj(x, y, z) {
+  const W = cv.clientWidth, H = cv.clientHeight, camZ = 2.2, zc = x + 6, f = H * 1.1, hz = H * 0.38;
+  return [W / 2 + z * f / zc, hz + (camZ - y) * f / zc * 0.55, f / zc];
+}
+function drawTree(px, py, s, night) {
+  ctx.fillStyle = night ? '#0d2a1a' : '#3b2a1a';
+  ctx.fillRect(px - s * 0.06, py - s * 0.35, s * 0.12, s * 0.35);
+  ctx.fillStyle = night ? '#1d4a2c' : '#2f7a35';
+  ctx.beginPath();
+  ctx.ellipse(px, py - s * 0.62, s * 0.32, s * 0.42, 0, 0, 7);
+  ctx.fill();
+}
+function flagAt(x, z) {
+  const [b0, b1, f] = proj(x, 0, z);
+  const h = Math.max(10, f * 2.2);
+  ctx.strokeStyle = '#fff';
+  ctx.lineWidth = Math.max(1, f * 0.04);
+  ctx.beginPath();
+  ctx.moveTo(b0, b1);
+  ctx.lineTo(b0, b1 - h);
+  ctx.stroke();
+  ctx.fillStyle = '#8f2d28';
+  ctx.beginPath();
+  ctx.moveTo(b0, b1 - h);
+  ctx.lineTo(b0 + h * 0.45, b1 - h * 0.83);
+  ctx.lineTo(b0, b1 - h * 0.66);
+  ctx.fill();
+}
+function ellipseAt(x, z, rad, fill) {
+  const [c0, c1, f] = proj(x, 0, z);
+  ctx.fillStyle = fill;
+  ctx.beginPath();
+  ctx.ellipse(c0, c1, Math.abs(rad * f), Math.abs(rad * f * 0.22), 0, 0, 7);
+  ctx.fill();
+}
+function draw(trail) {
+  if (window.GM3D) {
+    try { window.GM3D.update(state, course()); return; }
+    catch (e) {
+      console.warn(e);
+      window.GM3D = null;
+      cv.style.visibility = 'visible';
+    }
+  }
+  const W = cv.clientWidth, H = cv.clientHeight, c = course();
+  if (!W || !H) return;
+  const hz = H * 0.38;
+  const g = ctx.createLinearGradient(0, 0, 0, hz);
+  g.addColorStop(0, c.sky[0]);
+  g.addColorStop(1, c.sky[1]);
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, W, hz + 1);
+  ctx.fillStyle = c.night ? '#0f2a22' : '#5c9c6a';
+  ctx.beginPath();
+  ctx.moveTo(0, hz);
+  for (let i = 0; i <= 20; i++) ctx.lineTo(W * i / 20, hz - 12 - 14 * Math.sin(i * 1.3));
+  ctx.lineTo(W, hz);
+  ctx.fill();
+  for (let d = 0; d < 320; d += 10) {
+    const [, y0] = proj(d, 0, 0), [, y1] = proj(d + 10, 0, 0);
+    ctx.fillStyle = c.grass[(d / 10) % 2];
+    ctx.fillRect(0, y1, W, y0 - y1 + 1);
+  }
+  ctx.fillStyle = c.grass[0];
+  const [, yb] = proj(0, 0, 0);
+  ctx.fillRect(0, yb, W, H - yb);
+  if (c.water) {
+    const [, y0] = proj(c.water[0], 0, 0), [, y1] = proj(c.water[1], 0, 0);
+    ctx.fillStyle = '#1d5f96';
+    ctx.fillRect(0, y1, W, y0 - y1);
+  }
+  ctx.fillStyle = '#f7f3ea';
+  ctx.font = '600 13px Liberation Sans, Arial, sans-serif';
+  ctx.textAlign = 'center';
+  for (let d = 50; d <= 300; d += 50) {
+    const [a, b] = proj(d, 0, -24);
+    ctx.fillText(Math.round(L(d)) + ' ' + u(), a, b);
+  }
+  if (c.trees) {
+    for (let i = 0; i < 10; i++) {
+      const d = 40 + i * 26;
+      [-30, 32].forEach((s) => {
+        const [a, b, f] = proj(d, 0, s);
+        drawTree(a, b, f * 6, c.night);
+      });
+    }
+  }
+  if (c.bunker) ellipseAt(c.bunker[0], c.bunker[1], c.bunker[2], '#e8d39a');
+  const tg = state.target ? [state.target] : c.targets;
+  tg.forEach(([d, z]) => { ellipseAt(d, z, 8, '#8fbf78'); flagAt(d, z); });
+  const [tx, ty] = proj(0, 0, 0);
+  ctx.fillStyle = '#d9c49a';
+  ctx.fillRect(tx - 50, ty - 3, 100, 6);
+  const sh = trail || flatShot;
+  if (!sh) return;
+  const n = sh.n ?? sh.pts.length;
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = '#8f2d28';
+  ctx.beginPath();
+  sh.pts.slice(0, n).forEach(([x, y, z], i) => {
+    const [a, b] = proj(x, y, z);
+    if (i) ctx.lineTo(a, b); else ctx.moveTo(a, b);
+  });
+  ctx.stroke();
+}
+function animate(sh, done) {
+  if (window.GM3D) {
+    try {
+      window.GM3D.update(state, course());
+      window.GM3D.shot(sh, () => { if (done) done(); });
+      return;
+    } catch (e) {
+      console.warn(e);
+      window.GM3D = null;
+      cv.style.visibility = 'visible';
+    }
+  }
+  cancelAnimationFrame(anim);
+  flatShot = sh;
+  let i = 0;
+  const step = () => {
+    i += Math.max(1, sh.pts.length / 90);
+    sh.n = Math.min(sh.pts.length, Math.floor(i));
+    draw(sh);
+    if (sh.n < sh.pts.length) anim = requestAnimationFrame(step);
+    else if (done) done();
+  };
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    sh.n = sh.pts.length;
+    draw(sh);
+    if (done) done();
+  } else step();
+}
+
+let audioCtx;
+function beep(f, d, type) {
+  try {
+    audioCtx = audioCtx || new AudioContext();
+    const o = audioCtx.createOscillator();
+    const g = audioCtx.createGain();
+    o.type = type;
+    o.frequency.value = f;
+    g.gain.setValueAtTime(0.12, audioCtx.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + d);
+    o.connect(g).connect(audioCtx.destination);
+    o.start();
+    o.stop(audioCtx.currentTime + d);
+  } catch (e) {}
+}
+function thwack() { beep(180, 0.1, 'triangle'); }
+
+function qualityText(r) {
+  const sim = 'Carry, total, altura y tiempo son una simulación, no un radar.';
+  const where = r.net ? 'Con red solo se lee el inicio del vuelo. ' : '';
+  if (r.source === 'prueba') return 'Prueba manual: la velocidad de la bola sale del factor del palo. ' + sim;
+  const via = r.source === 'video' ? 'el video' : 'la cámara';
+  if (r.ballEst && r.launchEst) return where + 'El palo se midió con ' + via + '. La bola y el ángulo salen del palo elegido. ' + sim;
+  if (r.ballEst) return where + 'Palo y ángulo medidos con ' + via + '. La velocidad de la bola sale del palo elegido. ' + sim;
+  if (r.launchEst) return where + 'Palo y bola medidos con ' + via + '. El ángulo sale del palo elegido. ' + sim;
+  return where + 'Palo y bola medidos con ' + via + '. El desvío lateral no se midió. ' + sim;
+}
+function sideText(r) {
+  if (!r.sideKnown) return '—';
+  if (Math.abs(L(r.side)) < 0.5) return 'Recto';
+  const way = r.side >= 0 ? 'der.' : 'izq.';
+  return F(Math.abs(r.side), 0) + ' ' + way;
+}
+function showEmptyStats() {
+  $('#carryNum').textContent = '—';
+  $('#carryUnit').textContent = u();
+  $('#hudSub').textContent = 'Total —';
+  $('#quality').textContent = 'Los números aparecen con el primer golpe.';
+  $('#metrics').innerHTML = METRICS.map((a) => `<div><small>${a}</small><b>—</b></div>`).join('');
+}
+function showStats(r) {
+  $('#carryNum').textContent = L(r.carry).toFixed(0);
+  $('#carryUnit').textContent = u();
+  $('#hudSub').textContent = 'Total ' + F(r.total, 0) + (r.tempo ? ' · Ritmo ' + r.tempo.toFixed(1) + ':1' : '');
+  const cells = [
+    r.clubMph.toFixed(0) + ' mph',
+    r.ballMph.toFixed(0) + ' mph',
+    r.launch.toFixed(1) + '°',
+    sideText(r),
+    F(r.apex, 0),
+    r.time.toFixed(1) + ' s'
+  ];
+  $('#metrics').innerHTML = METRICS.map((a, i) => `<div><small>${a}</small><b>${cells[i]}</b></div>`).join('');
+  $('#quality').textContent = qualityText(r);
+}
+function renderChart() {
+  const svg = $('#chart');
+  const rows = state.hist.slice(0, 16).reverse();
+  if (!rows.length) {
+    svg.setAttribute('aria-label', 'Sin golpes todavía');
+    svg.innerHTML = '<text x="0" y="50" fill="#3f5147" font-size="14" font-family="Liberation Sans, Arial, sans-serif">Sin golpes todavía</text>';
+    return;
+  }
+  const vals = rows.map((r) => L(r.carry));
+  const max = Math.max(...vals, 1);
+  const w = 320, h = 88, pad = 8;
+  const pts = vals.map((v, i) => {
+    const x = vals.length === 1 ? w / 2 : pad + i * (w - pad * 2) / (vals.length - 1);
+    const y = h - pad - (v / max) * (h - pad * 2);
+    return [x, y];
+  });
+  const d = pts.map((p, i) => (i ? 'L' : 'M') + p[0].toFixed(1) + ' ' + p[1].toFixed(1)).join(' ');
+  const last = pts[pts.length - 1];
+  const lastRow = rows[rows.length - 1];
+  const stem = pts.length === 1
+    ? '<line x1="' + last[0].toFixed(1) + '" y1="' + (h - pad) + '" x2="' + last[0].toFixed(1) + '" y2="' + last[1].toFixed(1) + '" stroke="#163528" stroke-width="2"/>'
+    : '';
+  svg.setAttribute('aria-label', 'Carry reciente. El último es ' + L(lastRow.carry).toFixed(0) + ' ' + u());
+  svg.innerHTML = '<line x1="8" y1="' + (h - pad) + '" x2="' + (w - 8) + '" y2="' + (h - pad) + '" stroke="#cfc6b4" stroke-width="1"/>' +
+    stem +
+    '<path d="' + d + '" fill="none" stroke="#163528" stroke-width="2"/>' +
+    '<circle cx="' + last[0].toFixed(1) + '" cy="' + last[1].toFixed(1) + '" r="3.5" fill="#8f2d28"/>';
+}
+function renderHist() {
+  const empty = state.hist.length === 0;
+  $('#histEmpty').hidden = !empty;
+  $('#histWrap').hidden = empty;
+  if (empty) $('#hist tbody').innerHTML = '';
+  if (!empty) {
+    $('#hist tbody').innerHTML = state.hist.slice(0, 30).map((r) => {
+      const pts = r.pts == null ? '—' : String(Math.round(r.pts));
+      const cells = [
+        ['Jugador', esc(r.pl)],
+        ['Palo', esc(r.club)],
+        ['mph palo', r.clubMph.toFixed(0)],
+        ['mph bola', r.ballMph.toFixed(0)],
+        ['Salida', r.launch.toFixed(1) + '°'],
+        ['Carry', F(r.carry, 0)],
+        ['Total', F(r.total, 0)],
+        ['Puntos', pts]
+      ];
+      return '<tr>' + cells.map(([l, v]) => '<td data-l="' + l + '">' + v + '</td>').join('') + '</tr>';
+    }).join('');
+  }
+  renderChart();
+}
+function refreshLabels() {
+  const g = GAMES.find((x) => x.id === state.game) || GAMES[0];
+  const extra = state.target ? ' · Bandera a ' + F(state.target[0], 0) : '';
+  $('#hudGame').textContent = g.n + ' · ' + course().n + extra;
+  $('#viewTag').textContent = VIEW_NAMES[$('#view').value] || 'Desde atrás';
+  draw();
+}
+function newTarget(silent) {
+  const g = state.game;
+  if (g === 'pin') {
+    const c = course();
+    const base = c.targets[Math.floor(Math.random() * c.targets.length)];
+    state.target = [Math.round(base[0] * (0.85 + Math.random() * 0.3)), Math.round((Math.random() - 0.5) * 10)];
+  } else if (g === 'target') {
+    state.target = [Math.round(club().launch > 25 ? 40 : 60 + Math.random() * 90), 0];
+  } else if (g === 'ladder') {
+    state.target = [[10, 20, 30][state.ladder] * YD, 0];
+  } else state.target = null;
+  store.set('ladder', state.ladder);
+  refreshLabels();
+  if (!silent) banner((GAMES.find((x) => x.id === g) || GAMES[0]).d);
+}
+function score(sh) {
+  const g = state.game;
+  const land = [sh.land[0] + sh.roll, sh.side];
+  const d = state.target ? Math.hypot(land[0] - state.target[0], land[1] - state.target[1]) / YD : 0;
+  const D = (yards) => F(yards * YD, 1);
+  if ((g === 'pin' || g === 'target' || g === 'ladder') && !state.target) {
+    return { pts: 0, msg: 'No hay bandera. Elige el juego otra vez.' };
+  }
+  if (g === 'pin') {
+    const pts = d < 2 ? 10 : d < 5 ? 5 : d < 10 ? 2 : 0;
+    return { pts, msg: 'A ' + D(d) + ' del hoyo. +' + pts + '.' };
+  }
+  if (g === 'target') {
+    const pts = d < 2 ? 25 : d < 5 ? 15 : d < 9 ? 10 : d < 14 ? 5 : 0;
+    return { pts, msg: 'A ' + D(d) + ' del centro. +' + pts + '.' };
+  }
+  if (g === 'ladder') {
+    const ok = d < 3;
+    const pts = ok ? 10 * (state.ladder + 1) : 0;
+    const finished = ok && state.ladder === 2;
+    if (ok) state.ladder = (state.ladder + 1) % 3;
+    newTarget(true);
+    const next = F(state.target[0], 0);
+    if (finished) return { pts, msg: 'Quedó a ' + D(d) + '. Escalera completa. Otra vez desde ' + next + '.' };
+    return { pts, msg: ok ? 'Quedó a ' + D(d) + '. Siguiente: ' + next + '.' : 'Quedó a ' + D(d) + '. Otra vez a ' + next + '.' };
+  }
+  if (g === 'speed') return { pts: 0, msg: '' };
+  if (g === 'tempo') return { pts: 0, msg: '' };
+  return { pts: 0, msg: 'Carry ' + F(sh.carry, 0) + '. Total ' + F(sh.total, 0) + '.' };
+}
+function registerShot(m) {
+  const c = club();
+  let clubMph = +m.clubMph;
+  let launch = m.launch == null ? c.launch : +m.launch;
+  let ballMph = m.ballMph == null ? null : +m.ballMph;
+  if (m.source === 'prueba') {
+    clubMph = Math.min(130, Math.max(20, clubMph));
+    launch = Math.min(50, Math.max(2, launch));
+    m.dir = Math.min(15, Math.max(-15, +m.dir || 0));
+  }
+  if (!(clubMph > 0) || !Number.isFinite(clubMph)) {
+    banner('No hay una velocidad de palo válida.');
+    return;
+  }
+  const ballEst = !(ballMph > 0);
+  const launchEst = !!m.launchEst;
+  if (ballEst) ballMph = clubMph * c.smash;
+  if (launchEst) launch = c.launch;
+  const sideKnown = m.dir != null && m.source === 'prueba';
+  const dir = sideKnown ? +m.dir : 0;
+  const spin = c.spin * (0.8 + 0.4 * Math.min(1, launch / (c.launch * 1.6 || 1)));
+  const sh = simulate(ballMph, launch, spin, dir);
+  const scored = score(sh);
+  let pts = scored.pts;
+  let msg = scored.msg;
+  if (state.game === 'speed') {
+    pts = Math.round(clubMph / 10);
+    msg = 'Swing a ' + clubMph.toFixed(0) + ' mph. +' + pts + '.';
+  } else if (state.game === 'tempo') {
+    if (m.tempo == null) {
+      pts = 0;
+      msg = 'El ritmo se mide con la cámara o con un video, no con Golpear.';
+    } else {
+      const e = Math.abs(m.tempo - 3);
+      pts = e < 0.25 ? 10 : e < 0.5 ? 6 : e < 1 ? 3 : 0;
+      msg = 'Ritmo ' + m.tempo.toFixed(1) + ':1. +' + pts + '.';
+    }
+  }
+  const p = state.players[state.turn];
+  const row = {
+    pl: p.n,
+    club: c.n,
+    clubMph, ballMph, launch,
+    carry: sh.carry,
+    total: sh.total,
+    apex: sh.apex,
+    time: sh.time,
+    side: sh.side,
+    sideKnown,
+    tempo: m.tempo == null ? null : m.tempo,
+    pts: state.game === 'free' ? null : pts,
+    game: state.game,
+    ballEst,
+    launchEst: launchEst || m.source === 'prueba',
+    source: m.source || 'camara',
+    net: m.source !== 'prueba' && $('#env').value === 'net'
+  };
+  state.hist.unshift(row);
+  if (state.hist.length > 40) state.hist.length = 40;
+  store.set('hist', state.hist);
+  p.shots += 1;
+  p.pts += pts || 0;
+  p.best = Math.max(p.best || 0, sh.carry);
+  store.set('players', state.players);
+  showStats(row);
+  renderHist();
+  renderPlayers();
+  banner(msg);
+  thwack();
+  animate(sh, () => {
+    if (state.players.length > 1) {
+      state.turn = (state.turn + 1) % state.players.length;
+      store.set('turn', state.turn);
+      renderPlayers();
+    }
+    if (state.game === 'pin' || state.game === 'target') newTarget(true);
+  });
+}
+
+const vid = $('#vid');
+const ov = $('#ov');
+const octx = ov.getContext('2d');
+const SW = 160, SH = 120;
+const work = document.createElement('canvas');
+work.width = SW;
+work.height = SH;
+const wctx = work.getContext('2d', { willReadFrequently: true });
+let stream = null, prev = null, loop = 0, frames = [], cooldown = 0, facing = '', blobUrl = null, camGen = 0, analyzing = false, sawShot = false;
+
+function stopAnalyze() { analyzing = false; cancelAnimationFrame(loop); }
+function run() {
+  if (analyzing) return;
+  analyzing = true;
+  const tick = () => {
+    if (!analyzing) return;
+    loop = requestAnimationFrame(tick);
+    if (vid.readyState < 2) return;
+    analyze();
+  };
+  tick();
+}
+function stopAll() {
+  camGen += 1;
+  stopAnalyze();
+  if (window.GM3D) {
+    try { window.GM3D.setVideo(null); } catch (e) {}
+  }
+  if (stream) stream.getTracks().forEach((t) => t.stop());
+  stream = null;
+  vid.onended = null;
+  vid.pause();
+  vid.srcObject = null;
+  if (blobUrl) { URL.revokeObjectURL(blobUrl); blobUrl = null; }
+  vid.removeAttribute('src');
+  try { vid.load(); } catch (e) {}
+  facing = '';
+  prev = null;
+  frames = [];
+  $('#camBox').classList.remove('show', 'mirror');
+  $('#camBack').setAttribute('aria-pressed', 'false');
+  $('#camFront').setAttribute('aria-pressed', 'false');
+}
+function camError(e) {
+  const map = {
+    NotAllowedError: 'Permiso de cámara denegado. Puedes subir un video o usar Golpear.',
+    NotFoundError: 'No hay una cámara usable. Sube un video o usa Golpear.',
+    NotReadableError: 'La cámara está ocupada por otra aplicación.',
+    OverconstrainedError: 'Esta cámara no aceptó el modo pedido. Prueba la otra.',
+    SecurityError: 'El navegador bloqueó la cámara. Hace falta HTTPS.',
+    AbortError: 'Se canceló la apertura de la cámara.'
+  };
+  banner(map[e && e.name] || 'No se pudo abrir la cámara. Sube un video o usa Golpear.');
+}
+async function startCam(facingMode) {
+  stopAll();
+  const gen = camGen;
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.isSecureContext) {
+    banner('La cámara pide una conexión segura (HTTPS). Aquí puedes subir un video o usar Golpear.');
+    return;
+  }
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: facingMode, frameRate: { ideal: 60 }, width: { ideal: 1280 } },
+      audio: false
+    });
+    if (gen !== camGen) { stream.getTracks().forEach((t) => t.stop()); stream = null; return; }
+    facing = facingMode;
+    vid.srcObject = stream;
+    await vid.play();
+    if (gen !== camGen) { stopAll(); return; }
+    $('#camLbl').textContent = facingMode === 'user' ? 'Frontal · en vivo' : 'Trasera · en vivo';
+    $('#camBox').classList.add('show');
+    $('#camBox').classList.toggle('mirror', facingMode === 'user');
+    $('#camBack').setAttribute('aria-pressed', facingMode === 'environment' ? 'true' : 'false');
+    $('#camFront').setAttribute('aria-pressed', facingMode === 'user' ? 'true' : 'false');
+    if (window.GM3D) window.GM3D.setVideo(vid);
+    sawShot = false;
+    banner('Cámara lista. Colócate y haz el swing.');
+    run();
+  } catch (e) { camError(e); }
+}
+function useFile(f) {
+  stopAll();
+  const gen = camGen;
+  if (f.type && f.type.indexOf('video/') !== 0) {
+    banner('Ese archivo no es un video.');
+    return;
+  }
+  blobUrl = URL.createObjectURL(f);
+  vid.src = blobUrl;
+  vid.muted = true;
+  vid.playbackRate = 1;
+  $('#camLbl').textContent = 'Video';
+  $('#camBox').classList.add('show');
+  $('#camBox').classList.remove('mirror');
+  if (window.GM3D) window.GM3D.setVideo(vid);
+  sawShot = false;
+  banner('Analizando el video…');
+  vid.onended = () => {
+    stopAnalyze();
+    if (!sawShot) banner('Video terminado. No se vio un swing claro. Prueba más luz, más cerca, o sube la sensibilidad.');
+  };
+  vid.play().then(() => { if (gen === camGen) run(); }).catch(() => banner('No se pudo reproducir ese video.'));
+}
+function frameTime() { return vid.srcObject ? performance.now() / 1000 : vid.currentTime; }
+function analyze() {
+  if (!$('#camBox').classList.contains('show')) return;
+  wctx.save();
+  if (facing === 'user' && vid.srcObject) { wctx.translate(SW, 0); wctx.scale(-1, 1); }
+  wctx.drawImage(vid, 0, 0, SW, SH);
+  wctx.restore();
+  const img = wctx.getImageData(0, 0, SW, SH).data;
+  const t = frameTime();
+  const g = new Uint8Array(SW * SH);
+  for (let i = 0, j = 0; i < g.length; i++, j += 4) g[i] = (img[j] * 3 + img[j + 1] * 6 + img[j + 2]) / 10;
+  const dpr = Math.min(devicePixelRatio || 1, 2);
+  const ow = Math.max(1, Math.round(ov.clientWidth * dpr));
+  const oh = Math.max(1, Math.round(ov.clientHeight * dpr));
+  if (ov.width !== ow || ov.height !== oh) { ov.width = ow; ov.height = oh; }
+  octx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  octx.clearRect(0, 0, ov.clientWidth, ov.clientHeight);
+  if (!prev) { prev = g; return; }
+  const th = +$('#sens').value;
+  let n = 0, sx = 0, sy = 0, minY = SH;
+  const bright = [];
+  for (let y = 0; y < SH; y++) {
+    for (let x = 0; x < SW; x++) {
+      const i = y * SW + x;
+      const diff = Math.abs(g[i] - prev[i]);
+      if (diff > th) {
+        n++; sx += x; sy += y;
+        if (y < minY) minY = y;
+        if (g[i] > 215 && bright.length < 80) bright.push([x, y]);
+      }
+    }
+  }
+  prev = g;
+  const energy = n / (SW * SH);
+  const cx = n ? sx / n : 0;
+  const cy = n ? sy / n : 0;
+  frames.push({ t, e: energy, cx, cy, top: minY, bright });
+  if (frames.length > 240) frames.shift();
+  const kx = ov.clientWidth / SW, ky = ov.clientHeight / SH;
+  if (n && ov.clientWidth) {
+    octx.fillStyle = '#f4efe4';
+    octx.beginPath();
+    octx.arc(cx * kx, cy * ky, 6, 0, Math.PI * 2);
+    octx.fill();
+  }
+  if (ov.clientWidth) {
+    octx.fillStyle = '#163528';
+    octx.fillRect(0, ov.clientHeight - 6, ov.clientWidth, 6);
+    octx.fillStyle = energy > 0.06 ? '#8f2d28' : '#d7c39a';
+    octx.fillRect(0, ov.clientHeight - 6, Math.min(1, energy * 6) * ov.clientWidth, 6);
+  }
+  if (cooldown > t) return;
+  detectSwing(t);
+}
+function detectSwing(t) {
+  const recent = frames.filter((h) => t - h.t < 2.5);
+  if (recent.length < 8) return;
+  const peak = recent.reduce((a, b) => b.e > a.e ? b : a);
+  const last = recent[recent.length - 1];
+  if (peak.e < 0.045 || last.e > peak.e * 0.35 || t - peak.t < 0.25) return;
+  const start = recent.find((h) => h.e > 0.008 && h.t > peak.t - 2.2) || recent[0];
+  const pre = recent.filter((h) => h.t >= start.t && h.t <= peak.t && h.e > 0.005);
+  const topF = pre.reduce((a, b) => b.top < a.top ? b : a, pre[0] || peak);
+  const back = Math.max(0.05, topF.t - start.t);
+  const down = Math.max(0.05, peak.t - topF.t);
+  const tempo = Math.min(6, back / down);
+  const win = recent.filter((h) => Math.abs(h.t - peak.t) < 0.12 && h.e > 0.01);
+  let v = 0;
+  for (let i = 1; i < win.length; i++) {
+    const a = win[i - 1], b = win[i];
+    const dt = Math.max(1 / 240, b.t - a.t);
+    v = Math.max(v, Math.hypot(b.cx - a.cx, b.cy - a.cy) / dt);
+  }
+  const dist = Math.min(6, Math.max(0.5, +$('#dist').value || 2));
+  const fovW = 2 * dist * Math.tan(32 * Math.PI / 180);
+  const mps = v * fovW / SW * 2.4;
+  let clubMph = mps * 2.237;
+  let launch = null, ballMph = null;
+  const track = $('#mode').value === 'ball' && $('#env').value !== 'indoor';
+  if (track) {
+    const win2 = $('#env').value === 'net' ? 0.1 : 0.25;
+    const after = recent.filter((h) => h.t > peak.t && h.t < peak.t + win2 && h.bright.length);
+    const path = after.map((h) => {
+      const b = h.bright;
+      return [b.reduce((s, p) => s + p[0], 0) / b.length, b.reduce((s, p) => s + p[1], 0) / b.length, h.t];
+    });
+    if (path.length >= 2) {
+      const a = path[0], b = path[path.length - 1];
+      const dx = Math.abs(b[0] - a[0]);
+      const dy = a[1] - b[1];
+      if (dx + Math.abs(dy) > 3) {
+        launch = Math.max(1, Math.min(55, Math.atan2(dy, dx) * 180 / Math.PI));
+        const bv = Math.hypot(dx, dy) / Math.max(0.01, b[2] - a[2]) * fovW / SW * 2.237;
+        if (bv > 20 && bv < 220) ballMph = bv;
+      }
+    }
+  }
+  if (ballMph && ballMph < clubMph * 1.05) clubMph = ballMph / club().smash;
+  if (!(clubMph > 15 && clubMph < 150)) {
+    cooldown = t + 1.2;
+    banner('Lectura descartada: no se ve una velocidad de palo creíble. Ajusta la distancia de la cámara o la sensibilidad.');
+    return;
+  }
+  cooldown = t + 2.2;
+  frames = [];
+  sawShot = true;
+  registerShot({
+    clubMph,
+    ballMph,
+    launch,
+    tempo,
+    dir: null,
+    source: vid.srcObject ? 'camara' : 'video',
+    ballEst: ballMph == null,
+    launchEst: launch == null
+  });
+}
+
+function syncRanges() {
+  $('#mClubOut').textContent = Math.round(+$('#mClub').value) + ' mph';
+  $('#mLaunchOut').textContent = Math.round(+$('#mLaunch').value) + '°';
+  const dir = Math.round(+$('#mDir').value);
+  $('#mDirOut').textContent = dir === 0 ? 'Recto' : (dir > 0 ? dir + '° der.' : Math.abs(dir) + '° izq.');
+  $('#sensOut').textContent = String(Math.round(+$('#sens').value));
+}
+function envNote() {
+  const v = $('#env').value;
+  const map = {
+    range: 'Al aire libre se puede seguir la bola si el modo es Con bola.',
+    net: 'Hacia una red solo se leen los primeros instantes. El vuelo largo se calcula.',
+    indoor: 'En interior no se sigue la bola. El modo queda en Sin bola y el vuelo sale del palo.'
+  };
+  $('#envNote').textContent = map[v] || '';
+}
+function renderGames() {
+  $('#gameList').innerHTML = GAMES.map((g) => {
+    const on = g.id === state.game;
+    return '<button type="button" class="rowbtn plain' + (on ? ' sel' : '') + '" data-g="' + g.id + '" aria-pressed="' + (on ? 'true' : 'false') + '">' +
+      '<span class="rowtxt"><strong>' + esc(g.n) + '</strong><small>' + esc(g.d) + '</small></span>' +
+      '<span class="go">' + (on ? 'Medir' : 'Elegir') + '</span></button>';
+  }).join('');
+}
+function renderCourses() {
+  $('#courseList').innerHTML = COURSES.map((c) => {
+    const on = c.id === state.course;
+    return '<button type="button" class="rowbtn' + (on ? ' sel' : '') + '" data-c="' + c.id + '" aria-pressed="' + (on ? 'true' : 'false') + '">' +
+      '<span class="swatch s-' + c.id + '" aria-hidden="true"></span><span class="rowtxt"><strong>' + esc(c.n) + '</strong><small>' + esc(c.d) + '</small></span>' +
+      '<span class="go">' + (on ? 'Ver' : 'Usar') + '</span></button>';
+  }).join('');
+}
+function renderPlayers() {
+  const body = $('#pTable tbody');
+  body.innerHTML = state.players.map((p, i) => {
+    const name = (i === state.turn ? '<span class="now">Ahora</span> ' : '') + esc(p.n);
+    const del = state.players.length > 1 ? '<button type="button" data-del="' + i + '">Quitar</button>' : '';
+    const cells = [
+      ['Jugador', name],
+      ['Golpes', String(p.shots)],
+      ['Puntos', String(p.pts)],
+      ['Mejor carry', p.shots ? F(p.best, 0) : '—'],
+      ['', del]
+    ];
+    return '<tr>' + cells.map(([l, v]) => '<td data-l="' + l + '">' + v + '</td>').join('') + '</tr>';
+  }).join('');
+  $('#turnName').textContent = state.players[state.turn].n;
+}
+function renderModel() {
+  const rows = CLUBS.map((c) => '<tr><td data-l="Palo">' + esc(c.n) + '</td><td data-l="Bola / palo">' + c.smash.toFixed(2) + '</td><td data-l="Salida">' + c.launch + '°</td><td data-l="Efecto">' + c.spin + ' rpm</td></tr>').join('');
+  $('#model').innerHTML = '<thead><tr><th>Palo</th><th>Bola / palo</th><th>Salida</th><th>Efecto</th></tr></thead><tbody>' + rows + '</tbody>';
+}
+function show(t) {
+  document.querySelectorAll('main > section').forEach((s) => { s.hidden = s.id !== t; });
+  document.querySelectorAll('#tabs button').forEach((b) => {
+    const on = b.dataset.t === t;
+    b.classList.toggle('on', on);
+    if (on) b.setAttribute('aria-current', 'page');
+    else b.removeAttribute('aria-current');
+  });
+  if (t === 'monitor') {
+    requestAnimationFrame(() => {
+      size();
+      if (window.GM3D && window.GM3D.resize) window.GM3D.resize();
+    });
+  }
+  if (t === 'juegos') renderGames();
+  if (t === 'campos') renderCourses();
+  if (t === 'jugadores') renderPlayers();
+}
+
+$('#camBack').onclick = () => startCam('environment');
+$('#camFront').onclick = () => startCam('user');
+$('#stop').onclick = () => {
+  const live = !!(stream || vid.srcObject || vid.currentSrc || blobUrl);
+  stopAll();
+  banner(live ? 'Cámara y video detenidos.' : 'No hay cámara ni video activos.');
+};
+$('#vidBtn').onclick = () => $('#file').click();
+$('#file').onchange = (e) => {
+  const f = e.target.files && e.target.files[0];
+  e.target.value = '';
+  if (f) useFile(f);
+};
+$('#club').onchange = () => {
+  store.set('club', $('#club').value);
+  $('#mLaunch').value = club().launch;
+  syncRanges();
+  store.set('mLaunch', +$('#mLaunch').value);
+};
+$('#mode').onchange = () => {
+  if ($('#mode').value === 'ball' && $('#env').value === 'indoor') $('#env').value = 'range';
+  store.set('mode', $('#mode').value);
+  store.set('env', $('#env').value);
+  envNote();
+};
+$('#env').onchange = () => {
+  if ($('#env').value === 'indoor') $('#mode').value = 'noball';
+  store.set('env', $('#env').value);
+  store.set('mode', $('#mode').value);
+  envNote();
+};
+$('#unit').onchange = () => {
+  UNIT = $('#unit').value === 'm' ? 'm' : 'yd';
+  try { localStorage.setItem('gm_unit', UNIT); } catch (e) {}
+  refreshLabels();
+  renderHist();
+  renderPlayers();
+  if (state.hist[0]) showStats(state.hist[0]);
+  else showEmptyStats();
+};
+$('#view').onchange = () => {
+  store.set('view', $('#view').value);
+  refreshLabels();
+  if (window.GM3D) window.GM3D.setView($('#view').value);
+  else banner('Esa vista pide el campo 3D. Mientras tanto se ve el dibujo desde atrás.');
+};
+$('#dist').onchange = () => {
+  $('#dist').value = Math.min(6, Math.max(0.5, +$('#dist').value || 2));
+  store.set('dist', +$('#dist').value);
+};
+$('#sens').oninput = () => { syncRanges(); store.set('sens', +$('#sens').value); };
+['mClub', 'mLaunch', 'mDir'].forEach((id) => {
+  $('#' + id).oninput = () => { syncRanges(); store.set(id, +$('#' + id).value); };
+});
+$('#manualHit').onclick = () => registerShot({
+  clubMph: +$('#mClub').value,
+  launch: +$('#mLaunch').value,
+  dir: +$('#mDir').value,
+  ballMph: null,
+  tempo: null,
+  source: 'prueba',
+  ballEst: true,
+  launchEst: false
+});
+$('#clearHist').onclick = () => {
+  if (!state.hist.length) { banner('La lista ya está vacía.'); return; }
+  state.hist = [];
+  store.set('hist', []);
+  renderHist();
+  showEmptyStats();
+  banner('Lista borrada. El campo sigue mostrando el último vuelo. Los puntos de los jugadores no cambian.');
+};
+$('#gameList').onclick = (e) => {
+  const btn = e.target.closest('[data-g]');
+  if (!btn) return;
+  state.game = btn.dataset.g;
+  state.ladder = 0;
+  store.set('game', state.game);
+  store.set('ladder', 0);
+  if (state.game === 'ladder') {
+    state.course = 'chip';
+    store.set('course', 'chip');
+    $('#club').value = 'SW';
+    store.set('club', 'SW');
+    $('#mLaunch').value = club().launch;
+    syncRanges();
+  }
+  if (state.game === 'speed') {
+    $('#mode').value = 'noball';
+    store.set('mode', 'noball');
+    envNote();
+  }
+  renderGames();
+  renderCourses();
+  show('monitor');
+  newTarget(false);
+};
+$('#courseList').onclick = (e) => {
+  const btn = e.target.closest('[data-c]');
+  if (!btn) return;
+  state.course = btn.dataset.c;
+  store.set('course', state.course);
+  if (state.course === 'indoor') {
+    $('#env').value = 'net';
+    store.set('env', 'net');
+    envNote();
+  }
+  renderCourses();
+  show('monitor');
+  newTarget(true);
+  banner(course().n + '. ' + course().d);
+};
+$('#pForm').onsubmit = (e) => {
+  e.preventDefault();
+  if (state.players.length >= 8) {
+    $('#pMsg').textContent = 'Máximo 8 jugadores.';
+    return;
+  }
+  let n = $('#pName').value.trim().replace(/\s+/g, ' ');
+  if (!n) n = 'Jugador ' + (state.players.length + 1);
+  n = n.slice(0, 24);
+  state.players.push({ n, shots: 0, pts: 0, best: 0 });
+  $('#pName').value = '';
+  store.set('players', state.players);
+  renderPlayers();
+  $('#pMsg').textContent = 'Se agregó ' + n + '.';
+  $('#pName').focus();
+};
+$('#pTable').onclick = (e) => {
+  const btn = e.target.closest('[data-del]');
+  if (!btn || state.players.length < 2) return;
+  const i = +btn.dataset.del;
+  const name = state.players[i] ? state.players[i].n : '';
+  state.players.splice(i, 1);
+  if (state.turn > i) state.turn -= 1;
+  if (state.turn >= state.players.length) state.turn = 0;
+  store.set('players', state.players);
+  store.set('turn', state.turn);
+  renderPlayers();
+  $('#pMsg').textContent = 'Se quitó a ' + name + '.';
+};
+$('#resetScores').onclick = () => {
+  state.players.forEach((p) => { p.shots = 0; p.pts = 0; p.best = 0; });
+  state.turn = 0;
+  store.set('players', state.players);
+  store.set('turn', 0);
+  renderPlayers();
+  $('#pMsg').textContent = 'Puntos en cero. La lista de golpes sigue en Medir.';
+};
+$('#tabs').onclick = (e) => {
+  const btn = e.target.closest('[data-t]');
+  if (btn) show(btn.dataset.t);
+};
+
+addEventListener('gm3d', () => {
+  try {
+    if (!window.GM3D) return;
+    window.GM3D.setView($('#view').value);
+    if (vid.srcObject || vid.currentSrc) window.GM3D.setVideo(vid);
+    draw();
+    if ($('#banner').textContent.indexOf('campo 3D') !== -1) banner('Campo 3D listo.');
+  } catch (e) { console.warn(e); }
+});
+addEventListener('gm3d-lost', () => {
+  cv.style.visibility = 'visible';
+  banner('Se perdió la vista 3D. Sigue el dibujo plano.');
+  size();
+});
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) stopAnalyze();
+  else if ($('#camBox').classList.contains('show') && !vid.ended) run();
+});
+
+syncRanges();
+envNote();
+renderGames();
+renderCourses();
+renderPlayers();
+renderModel();
+newTarget(true);
+if (state.hist[0]) {
+  showStats(state.hist[0]);
+  renderHist();
+  banner('Hay golpes guardados en este navegador.');
+} else {
+  showEmptyStats();
+  renderHist();
+}
+size();
+setTimeout(() => {
+  if (window.GM3D || $('#banner').dataset.lock) return;
+  banner('El campo 3D no cargó. El dibujo plano sigue activo y los números también.');
+}, 8000);
+if ('serviceWorker' in navigator && location.protocol === 'https:') {
+  navigator.serviceWorker.register('sw.js').catch(() => {});
+}
+}
+</script>
+<script type="module" src="scene.js"></script>
 </body>
 </html>
