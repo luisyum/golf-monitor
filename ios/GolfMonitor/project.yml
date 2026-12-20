@@ -1,0 +1,64 @@
+name: GolfMonitor
+options:
+  bundleIdPrefix: com.golfmonitor
+  deploymentTarget:
+    iOS: "17.0"
+  createIntermediateGroups: true
+  developmentLanguage: es
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    TARGETED_DEVICE_FAMILY: "1,2"
+    IPHONEOS_DEPLOYMENT_TARGET: "17.0"
+targets:
+  GolfMonitor:
+    type: application
+    platform: iOS
+    sources:
+      - path: GolfMonitor
+        excludes:
+          - Info.plist
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.golfmonitor.app
+        PRODUCT_NAME: GolfMonitor
+        INFOPLIST_FILE: GolfMonitor/Info.plist
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: Golf Monitor
+        INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.sports
+        INFOPLIST_KEY_NSCameraUsageDescription: Golf Monitor usa la cámara para estimar el swing y, si se ve, el vuelo de la bola.
+        INFOPLIST_KEY_NSPhotoLibraryUsageDescription: Golf Monitor lee un video de tu fototeca para estimar el swing.
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait
+        INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad: "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        CURRENT_PROJECT_VERSION: 1
+        MARKETING_VERSION: 1.0
+        SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD: NO
+    info:
+      path: GolfMonitor/Info.plist
+      properties:
+        CFBundleDisplayName: Golf Monitor
+        CFBundleShortVersionString: "1.0"
+        CFBundleVersion: "1"
+        LSRequiresIPhoneOS: true
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+        NSCameraUsageDescription: Golf Monitor usa la cámara para estimar el swing y, si se ve, el vuelo de la bola.
+        NSPhotoLibraryUsageDescription: Golf Monitor lee un video de tu fototeca para estimar el swing.
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+  GolfMonitorTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - GolfMonitorTests
+    dependencies:
+      - target: GolfMonitor
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.golfmonitor.app.tests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/GolfMonitor.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/GolfMonitor"
+        BUNDLE_LOADER: "$(TEST_HOST)"
