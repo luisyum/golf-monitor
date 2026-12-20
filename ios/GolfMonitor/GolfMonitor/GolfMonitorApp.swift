@@ -10,7 +10,8 @@ struct GolfMonitorApp: App {
             RootView()
                 .environmentObject(store)
                 .environmentObject(camera)
-                .preferredColorScheme(.dark)
+                .preferredColorScheme(store.appearance.colorScheme)
+                .environment(\.locale, store.resolvedLanguage.locale)
         }
     }
 }

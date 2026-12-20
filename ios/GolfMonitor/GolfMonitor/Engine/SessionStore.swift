@@ -3,6 +3,8 @@ import SwiftUI
 
 @MainActor
 final class SessionStore: ObservableObject {
+    @Published var appearance: AppAppearance { didSet { persist() } }
+    @Published var language: AppLanguage { didSet { persist() } }
     @Published var unit: DistanceUnit { didSet { persist() } }
     @Published var clubId: String { didSet { persist() } }
     @Published var mode: TrackingMode { didSet { persist() } }
@@ -29,7 +31,7 @@ final class SessionStore: ObservableObject {
     @Published var lastRecord: ShotRecord?
     @Published var lastFlight: FlightResult?
     @Published var flightTrigger: Int = 0
-    @Published var statusMessage: String = "Sin golpe todavía."
+    @Published var statusMessage: String = ""
     @Published var statusIsWarning: Bool = false
 
     private let persistence: SessionPersistence
@@ -47,6 +49,8 @@ final class SessionStore: ObservableObject {
         self.rng = rng
 
         let saved = persistence.load()
+        self.appearance = saved.appearance
+        self.language = saved.language
         self.unit = saved.unit
         self.clubId = saved.clubId
         self.mode = saved.mode
@@ -66,15 +70,25 @@ final class SessionStore: ObservableObject {
         self.turn = saved.turn
         self.history = saved.history
 
+        let t = L10n(lang: saved.language.resolved())
         if let latest = saved.history.first {
             self.lastRecord = latest
             self.lastFlight = Ballistics.simulate(record: latest)
-            self.statusMessage = "Último golpe: \(latest.clubName), \(Units.format(latest.carry, unit: saved.unit)) carry."
+            let clubTitle = t.clubName(Catalog.club(id: latest.clubId))
+            self.statusMessage = t.latestShotStatus(
+                clubName: clubTitle,
+                carryFormatted: Units.format(latest.carry, unit: saved.unit)
+            )
+        } else {
+            self.statusMessage = t.noShotYet
         }
 
         configureTarget(for: saved.gameId, resetLadder: false)
         isBootstrapping = false
     }
+
+    var resolvedLanguage: ResolvedLanguage { language.resolved() }
+    var l10n: L10n { L10n(lang: resolvedLanguage) }
 
     var club: Club { Catalog.club(id: clubId) }
     var course: Course { Catalog.course(id: courseId) }
@@ -82,7 +96,7 @@ final class SessionStore: ObservableObject {
 
     var currentPlayer: Player {
         let index = players.isEmpty ? 0 : turn % players.count
-        return players.isEmpty ? Player(name: "Jugador 1") : players[index]
+        return players.isEmpty ? Player(name: defaultPlayerName) : players[index]
     }
 
     var modeLockedToNoBall: Bool { environment == .indoor }
@@ -93,6 +107,23 @@ final class SessionStore: ObservableObject {
 
     var clubBreakdown: [ClubSummary] {
         SessionAnalytics.breakdownByClub(history)
+    }
+
+    private var defaultPlayerName: String {
+        resolvedLanguage == .en ? "Player 1" : "Jugador 1"
+    }
+
+    func setAppearance(_ newAppearance: AppAppearance) {
+        guard appearance != newAppearance else { return }
+        appearance = newAppearance
+        if enableHaptics { Haptics.selection() }
+    }
+
+    func setLanguage(_ newLanguage: AppLanguage) {
+        guard language != newLanguage else { return }
+        language = newLanguage
+        refreshStatusForCurrentLanguage()
+        if enableHaptics { Haptics.selection() }
     }
 
     func selectClub(_ id: String) {
@@ -106,6 +137,7 @@ final class SessionStore: ObservableObject {
     func setUnit(_ newUnit: DistanceUnit) {
         guard unit != newUnit else { return }
         unit = newUnit
+        refreshStatusForCurrentLanguage()
         if enableHaptics { Haptics.selection() }
     }
 
@@ -136,7 +168,7 @@ final class SessionStore: ObservableObject {
         }
         configureTarget(for: gameId, resetLadder: false)
         statusIsWarning = false
-        statusMessage = "\(chosen.name). \(chosen.detail)"
+        statusMessage = "\(l10n.courseName(chosen)). \(l10n.courseDetail(chosen))"
         if enableHaptics { Haptics.selection() }
     }
 
@@ -152,7 +184,7 @@ final class SessionStore: ObservableObject {
         }
         configureTarget(for: validId, resetLadder: true)
         statusIsWarning = false
-        statusMessage = targetStatusMessage(for: validId)
+        statusMessage = l10n.gameReadyMessage(gameId: validId, target: activeTarget, unit: unit)
         if enableHaptics { Haptics.selection() }
     }
 
@@ -160,8 +192,20 @@ final class SessionStore: ObservableObject {
         guard gameId == "pin" || gameId == "target" else { return }
         configureTarget(for: gameId, resetLadder: false)
         statusIsWarning = false
-        statusMessage = targetStatusMessage(for: gameId)
+        statusMessage = l10n.gameReadyMessage(gameId: gameId, target: activeTarget, unit: unit)
         if enableHaptics { Haptics.lightTap() }
+    }
+
+    private func refreshStatusForCurrentLanguage() {
+        guard !statusIsWarning else { return }
+        if let rec = lastRecord {
+            statusMessage = l10n.latestShotStatus(
+                clubName: l10n.clubName(Catalog.club(id: rec.clubId)),
+                carryFormatted: Units.format(rec.carry, unit: unit)
+            )
+        } else {
+            statusMessage = l10n.noShotYet
+        }
     }
 
     private func configureTarget(for id: String, resetLadder: Bool) {
@@ -182,30 +226,6 @@ final class SessionStore: ObservableObject {
         default:
             activeTarget = nil
         }
-    }
-
-    private func targetStatusMessage(for id: String) -> String {
-        switch id {
-        case "pin":
-            if let t = activeTarget {
-                return "Bandera a \(Units.format(t.distanceMeters, unit: unit))."
-            }
-        case "target":
-            if let t = activeTarget {
-                return "Diana a \(Units.format(t.distanceMeters, unit: unit))."
-            }
-        case "ladder":
-            if let t = activeTarget {
-                return "Escalera: objetivo a \(Units.format(t.distanceMeters, unit: unit))."
-            }
-        case "speed":
-            return "Reto de velocidad listo (sin bola)."
-        case "tempo":
-            return "Ritmo 3:1 listo: mide con cámara o video."
-        default:
-            return "Práctica libre activa."
-        }
-        return "Listo."
     }
 
     func runTrialShot() {
@@ -233,7 +253,12 @@ final class SessionStore: ObservableObject {
         lastFlight = Ballistics.simulate(record: record)
         flightTrigger += 1
         statusIsWarning = false
-        statusMessage = "Golpe de \(record.playerName) · \(record.clubName) · \(Units.format(record.carry, unit: unit)) carry."
+        let clubTitle = l10n.clubName(Catalog.club(id: record.clubId))
+        statusMessage = l10n.inspectedShotStatus(
+            player: l10n.displayPlayerName(record.playerName),
+            clubName: clubTitle,
+            carryFormatted: Units.format(record.carry, unit: unit)
+        )
         if enableHaptics { Haptics.selection() }
     }
 
@@ -243,16 +268,18 @@ final class SessionStore: ObservableObject {
             if let next = history.first {
                 lastRecord = next
                 lastFlight = Ballistics.simulate(record: next)
+                refreshStatusForCurrentLanguage()
             } else {
                 lastRecord = nil
                 lastFlight = nil
-                statusMessage = "Sin golpe todavía."
+                statusMessage = l10n.noShotYet
             }
         }
         if enableHaptics { Haptics.lightTap() }
     }
 
     func record(_ incoming: IncomingShot) {
+        let lang = resolvedLanguage
         let currentClub = club
         let ballEstimated = incoming.ballMph == nil
         let ballMph = incoming.ballMph ?? (incoming.clubMph * currentClub.smash)
@@ -266,11 +293,11 @@ final class SessionStore: ObservableObject {
         let message: String
 
         if gameId == "speed" {
-            let (p, m) = Scoring.speedPoints(clubMph: incoming.clubMph)
+            let (p, m) = Scoring.speedPoints(clubMph: incoming.clubMph, lang: lang)
             points = p
             message = m
         } else if gameId == "tempo" {
-            let (p, m) = Scoring.tempoPoints(incoming.tempo)
+            let (p, m) = Scoring.tempoPoints(incoming.tempo, lang: lang)
             points = p
             message = m
         } else {
@@ -279,7 +306,8 @@ final class SessionStore: ObservableObject {
                 flight: flight,
                 target: activeTarget,
                 ladder: ladder,
-                unit: unit
+                unit: unit,
+                lang: lang
             )
             points = gameId == "free" ? nil : result.points
             message = result.message
@@ -293,7 +321,7 @@ final class SessionStore: ObservableObject {
         }
 
         if players.isEmpty {
-            players = [Player(name: "Jugador 1")]
+            players = [Player(name: defaultPlayerName)]
             turn = 0
         }
         let playerIndex = turn % players.count
@@ -363,6 +391,12 @@ final class SessionStore: ObservableObject {
         if enableHaptics { Haptics.selection() }
     }
 
+    func selectTurn(index: Int) {
+        guard players.indices.contains(index) else { return }
+        turn = index
+        if enableHaptics { Haptics.selection() }
+    }
+
     func resetScores() {
         players = players.map { Player(id: $0.id, name: $0.name) }
         turn = 0
@@ -371,7 +405,7 @@ final class SessionStore: ObservableObject {
             activeTarget = Scoring.ladderTarget(0)
         }
         statusIsWarning = false
-        statusMessage = "Marcadores en cero."
+        statusMessage = l10n.scoresResetStatus
         if enableHaptics { Haptics.lightTap() }
     }
 
@@ -380,7 +414,7 @@ final class SessionStore: ObservableObject {
         lastRecord = nil
         lastFlight = nil
         statusIsWarning = false
-        statusMessage = "Historial limpio."
+        statusMessage = l10n.historyClearedStatus
         if enableHaptics { Haptics.lightTap() }
     }
 
@@ -388,6 +422,8 @@ final class SessionStore: ObservableObject {
         guard !isBootstrapping else { return }
         persistence.save(
             PersistedSessionState(
+                appearance: appearance,
+                language: language,
                 unit: unit,
                 clubId: clubId,
                 mode: mode,

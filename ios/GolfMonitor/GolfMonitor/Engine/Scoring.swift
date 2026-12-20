@@ -17,8 +17,10 @@ enum Scoring {
         flight: FlightResult,
         target: CourseTarget?,
         ladder: Int,
-        unit: DistanceUnit
+        unit: DistanceUnit,
+        lang: ResolvedLanguage = .es
     ) -> ScoreResult {
+        let isEn = lang == .en
         let land = CourseTarget(
             distanceMeters: flight.landX + flight.roll,
             lateralMeters: flight.side
@@ -27,16 +29,19 @@ enum Scoring {
         let distText = Units.format(d * Catalog.yard, unit: unit, decimals: 1)
 
         if (gameId == "pin" || gameId == "target" || gameId == "ladder") && target == nil {
-            return ScoreResult(points: 0, message: "No hay bandera. Elige el juego otra vez.", nextLadder: nil, finishedLadder: false)
+            let msg = isEn ? "No active pin. Select the game again." : "No hay bandera. Elige el juego otra vez."
+            return ScoreResult(points: 0, message: msg, nextLadder: nil, finishedLadder: false)
         }
 
         switch gameId {
         case "pin":
             let pts = d < 2 ? 10 : d < 5 ? 5 : d < 10 ? 2 : 0
-            return ScoreResult(points: pts, message: "A \(distText) del hoyo. +\(pts).", nextLadder: nil, finishedLadder: false)
+            let msg = isEn ? "\(distText) from the pin. +\(pts)." : "A \(distText) del hoyo. +\(pts)."
+            return ScoreResult(points: pts, message: msg, nextLadder: nil, finishedLadder: false)
         case "target":
             let pts = d < 2 ? 25 : d < 5 ? 15 : d < 9 ? 10 : d < 14 ? 5 : 0
-            return ScoreResult(points: pts, message: "A \(distText) del centro. +\(pts).", nextLadder: nil, finishedLadder: false)
+            let msg = isEn ? "\(distText) from center. +\(pts)." : "A \(distText) del centro. +\(pts)."
+            return ScoreResult(points: pts, message: msg, nextLadder: nil, finishedLadder: false)
         case "ladder":
             let ok = d < 3
             let pts = ok ? 10 * (ladder + 1) : 0
@@ -45,36 +50,49 @@ enum Scoring {
             let nextYards = [10.0, 20.0, 30.0][next]
             let nextText = Units.format(nextYards * Catalog.yard, unit: unit, decimals: 0)
             if finished {
-                return ScoreResult(points: pts, message: "Quedó a \(distText). Escalera completa. Otra vez desde \(nextText).", nextLadder: next, finishedLadder: true)
+                let msg = isEn
+                    ? "Finished \(distText) away. Ladder complete — restarting at \(nextText)."
+                    : "Quedó a \(distText). Escalera completa. Otra vez desde \(nextText)."
+                return ScoreResult(points: pts, message: msg, nextLadder: next, finishedLadder: true)
             }
             if ok {
-                return ScoreResult(points: pts, message: "Quedó a \(distText). Siguiente: \(nextText).", nextLadder: next, finishedLadder: false)
+                let msg = isEn
+                    ? "Finished \(distText) away. Next target: \(nextText)."
+                    : "Quedó a \(distText). Siguiente: \(nextText)."
+                return ScoreResult(points: pts, message: msg, nextLadder: next, finishedLadder: false)
             }
-            return ScoreResult(points: pts, message: "Quedó a \(distText). Otra vez a \(nextText).", nextLadder: next, finishedLadder: false)
+            let msg = isEn
+                ? "Finished \(distText) away. Try \(nextText) again."
+                : "Quedó a \(distText). Otra vez a \(nextText)."
+            return ScoreResult(points: pts, message: msg, nextLadder: next, finishedLadder: false)
         case "speed", "tempo":
             return ScoreResult(points: 0, message: "", nextLadder: nil, finishedLadder: false)
         default:
-            return ScoreResult(
-                points: 0,
-                message: "Carry \(Units.format(flight.carry, unit: unit)). Total \(Units.format(flight.total, unit: unit)).",
-                nextLadder: nil,
-                finishedLadder: false
-            )
+            let msg = "Carry \(Units.format(flight.carry, unit: unit)). Total \(Units.format(flight.total, unit: unit))."
+            return ScoreResult(points: 0, message: msg, nextLadder: nil, finishedLadder: false)
         }
     }
 
-    static func speedPoints(clubMph: Double) -> (Int, String) {
+    static func speedPoints(clubMph: Double, lang: ResolvedLanguage = .es) -> (Int, String) {
         let pts = Int((clubMph / 10).rounded())
-        return (pts, "Swing a \(Int(clubMph.rounded())) mph. +\(pts).")
+        let mph = Int(clubMph.rounded())
+        let msg = lang == .en ? "Swing at \(mph) mph. +\(pts)." : "Swing a \(mph) mph. +\(pts)."
+        return (pts, msg)
     }
 
-    static func tempoPoints(_ tempo: Double?) -> (Int, String) {
+    static func tempoPoints(_ tempo: Double?, lang: ResolvedLanguage = .es) -> (Int, String) {
         guard let tempo else {
-            return (0, "El ritmo se mide con la cámara o con un video, no con el golpe de prueba.")
+            let msg = lang == .en
+                ? "Tempo is measured with camera or video, not with the test shot."
+                : "El ritmo se mide con la cámara o con un video, no con el golpe de prueba."
+            return (0, msg)
         }
         let error = abs(tempo - 3)
         let pts = error < 0.25 ? 10 : error < 0.5 ? 6 : error < 1 ? 3 : 0
-        return (pts, String(format: "Ritmo %.1f:1. +%d.", tempo, pts))
+        let msg = lang == .en
+            ? String(format: "Tempo %.1f:1. +%d.", tempo, pts)
+            : String(format: "Ritmo %.1f:1. +%d.", tempo, pts)
+        return (pts, msg)
     }
 
     static func ladderTarget(_ ladder: Int) -> CourseTarget {

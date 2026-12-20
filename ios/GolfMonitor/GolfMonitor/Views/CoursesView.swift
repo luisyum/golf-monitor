@@ -4,95 +4,87 @@ struct CoursesView: View {
     @EnvironmentObject var store: SessionStore
     let onSelectAndMeasure: () -> Void
 
+    private var t: L10n { store.l10n }
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 VStack(alignment: .leading, spacing: 3) {
-                    YardEyebrow(text: "Escenarios visuales")
-                    Text("Campos de tiro")
+                    YardEyebrow(text: t.coursesEyebrow)
+                    Text(t.coursesTitle)
                         .font(YardTheme.serifTitle)
-                        .foregroundStyle(YardTheme.green)
+                        .foregroundStyle(YardTheme.heroNumber)
                 }
 
                 VStack(spacing: 12) {
                     ForEach(Catalog.courses) { course in
-                        let selected = store.courseId == course.id
-                        Button {
-                            store.selectCourse(course.id)
-                        } label: {
-                            VStack(alignment: .leading, spacing: 0) {
-                                CourseThumbnailCanvas(course: course)
-                                    .frame(height: 82)
-                                    .overlay(alignment: .topTrailing) {
-                                        if selected {
-                                            YardBadge(text: "Seleccionado", tone: .darkStage)
-                                                .padding(8)
-                                        }
-                                    }
-
-                                VStack(alignment: .leading, spacing: 6) {
-                                    HStack(alignment: .center) {
-                                        Text(course.name)
-                                            .font(.system(size: 16, weight: .semibold, design: .serif))
-                                            .foregroundStyle(YardTheme.ink)
-                                        Spacer()
-                                        if selected {
-                                            Image(systemName: "checkmark.circle.fill")
-                                                .foregroundStyle(YardTheme.green)
-                                        }
-                                    }
-
-                                    Text(course.detail)
-                                        .font(.system(size: 13))
-                                        .foregroundStyle(YardTheme.muted)
-                                        .multilineTextAlignment(.leading)
-                                        .fixedSize(horizontal: false, vertical: true)
-
-                                    // Target distances strip
-                                    HStack(spacing: 5) {
-                                        Image(systemName: "flag.fill")
-                                            .font(.system(size: 10))
-                                            .foregroundStyle(YardTheme.flag)
-                                        Text(targetsSummary(course))
-                                            .font(.system(size: 11.5, weight: .medium).monospacedDigit())
-                                            .foregroundStyle(YardTheme.muted)
-                                    }
-                                    .padding(.top, 2)
-                                }
-                                .padding(13)
-                            }
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .background(YardTheme.paper2)
-                            .clipShape(RoundedRectangle(cornerRadius: YardTheme.corner, style: .continuous))
-                            .overlay(
-                                RoundedRectangle(cornerRadius: YardTheme.corner, style: .continuous)
-                                    .stroke(selected ? YardTheme.green : YardTheme.line, lineWidth: selected ? 1.6 : 1)
-                            )
-                        }
-                        .buttonStyle(.plain)
+                        courseCard(course)
                     }
                 }
-
-                Button {
-                    Haptics.lightTap()
-                    onSelectAndMeasure()
-                } label: {
-                    Label("Volver al escenario", systemImage: "scope")
-                }
-                .buttonStyle(YardButtonStyle(prominent: true))
             }
             .padding(.horizontal, 14)
             .padding(.top, 14)
-            .padding(.bottom, 28)
+            .padding(.bottom, 36)
         }
         .background(YardTheme.paper)
     }
 
-    private func targetsSummary(_ course: Course) -> String {
-        let formatted = course.targets.map {
-            String(format: "%.0f", Units.length($0.distanceMeters, unit: store.unit))
+    private func courseCard(_ course: Course) -> some View {
+        let selected = course.id == store.courseId
+        return Button {
+            store.selectCourse(course.id)
+        } label: {
+            VStack(alignment: .leading, spacing: 0) {
+                CourseThumbnailCanvas(course: course)
+                    .frame(height: 82)
+                    .clipped()
+
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(alignment: .center) {
+                        Text(t.courseName(course))
+                            .font(.system(size: 16.5, weight: .semibold, design: .serif))
+                            .foregroundStyle(YardTheme.ink)
+                        Spacer()
+                        YardBadge(
+                            text: selected ? t.selectedBadge : t.selectBadge,
+                            tone: selected ? .green : .neutral
+                        )
+                    }
+
+                    Text(t.courseDetail(course))
+                        .font(.system(size: 13))
+                        .foregroundStyle(YardTheme.muted)
+                        .multilineTextAlignment(.leading)
+
+                    HStack(spacing: 12) {
+                        Label(
+                            t.flagsSummary(course.targets.map { Units.format($0.distanceMeters, unit: store.unit) }.joined(separator: " · ")),
+                            systemImage: "flag"
+                        )
+                        .font(.system(size: 11.5, weight: .medium).monospacedDigit())
+                        .foregroundStyle(YardTheme.ink)
+
+                        Spacer()
+
+                        if selected {
+                            Button(t.goToMeasure) {
+                                Haptics.selection()
+                                onSelectAndMeasure()
+                            }
+                            .font(.system(size: 12, weight: .bold))
+                            .foregroundStyle(YardTheme.green)
+                        }
+                    }
+                }
+                .padding(14)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .yardCard(
+                selected: selected,
+                topRule: selected ? YardTheme.green : nil
+            )
         }
-        return "Banderas: " + formatted.joined(separator: " · ") + " \(store.unit.short)"
+        .buttonStyle(.plain)
     }
 }
 
@@ -116,61 +108,47 @@ private struct CourseThumbnailCanvas: View {
 
             ctx.fill(
                 Path(CGRect(x: 0, y: horizon, width: w, height: h - horizon)),
-                with: .color(Color(hex: course.grassB))
+                with: .color(Color(hex: course.night ? "#133a24" : "#286634"))
             )
 
-            // Fairway stripes
-            let stripes = 5
-            for i in 0..<stripes {
-                let y0 = horizon + (h - horizon) * CGFloat(i) / CGFloat(stripes)
-                let y1 = horizon + (h - horizon) * CGFloat(i + 1) / CGFloat(stripes)
-                let inset0 = w * (0.28 - 0.14 * CGFloat(i) / CGFloat(stripes))
-                let inset1 = w * (0.28 - 0.14 * CGFloat(i + 1) / CGFloat(stripes))
-                var band = Path()
-                band.move(to: CGPoint(x: inset0, y: y0))
-                band.addLine(to: CGPoint(x: w - inset0, y: y0))
-                band.addLine(to: CGPoint(x: w - inset1, y: y1))
-                band.addLine(to: CGPoint(x: inset1, y: y1))
-                band.closeSubpath()
-                ctx.fill(band, with: .color(Color(hex: i % 2 == 0 ? course.grassA : course.grassB)))
+            let bands = 5
+            for i in 0..<bands {
+                let y1 = horizon + CGFloat(i) * (h - horizon) / CGFloat(bands)
+                let y2 = horizon + CGFloat(i + 1) * (h - horizon) / CGFloat(bands)
+                let inset1 = w * 0.30 * (1 - CGFloat(i) / CGFloat(bands))
+                let inset2 = w * 0.30 * (1 - CGFloat(i + 1) / CGFloat(bands))
+                var p = Path()
+                p.move(to: CGPoint(x: inset1, y: y1))
+                p.addLine(to: CGPoint(x: w - inset1, y: y1))
+                p.addLine(to: CGPoint(x: w - inset2, y: y2))
+                p.addLine(to: CGPoint(x: inset2, y: y2))
+                p.closeSubpath()
+                ctx.fill(p, with: .color(Color(hex: i % 2 == 0 ? course.grassA : course.grassB)))
             }
 
             if course.water != nil {
-                let waterRect = CGRect(x: 0, y: horizon + (h - horizon) * 0.2, width: w, height: (h - horizon) * 0.42)
-                ctx.fill(Path(waterRect), with: .color(Color(hex: "#216e9a")))
-                let island = CGRect(x: w * 0.36, y: horizon + (h - horizon) * 0.27, width: w * 0.28, height: (h - horizon) * 0.28)
-                ctx.fill(Path(ellipseIn: island), with: .color(Color(hex: "#58ba61")))
+                let waterRect = CGRect(x: 0, y: horizon + (h - horizon) * 0.25, width: w, height: (h - horizon) * 0.26)
+                ctx.fill(Path(waterRect), with: .color(Color(hex: "#2174a0").opacity(0.88)))
             }
 
             if course.bunker != nil {
-                let bunker = CGRect(x: w * 0.24, y: horizon + (h - horizon) * 0.48, width: 34, height: 12)
-                ctx.fill(Path(ellipseIn: bunker), with: .color(Color(hex: "#e3d3a8")))
+                let bRect = CGRect(x: w * 0.56, y: horizon + (h - horizon) * 0.44, width: 32, height: 11)
+                ctx.fill(Path(ellipseIn: bRect), with: .color(Color(hex: "#e3d3a8")))
             }
 
-            if course.trees {
-                for x in [w * 0.1, w * 0.18, w * 0.82, w * 0.9] {
-                    var tree = Path()
-                    tree.move(to: CGPoint(x: x, y: horizon - 14))
-                    tree.addLine(to: CGPoint(x: x - 9, y: horizon + 3))
-                    tree.addLine(to: CGPoint(x: x + 9, y: horizon + 3))
-                    tree.closeSubpath()
-                    ctx.fill(tree, with: .color(Color(hex: "#1b4a2b")))
-                }
-            }
-
-            // Central mini flag
-            let fx = w * 0.5
-            let fy = horizon + (h - horizon) * 0.38
+            let pinX = w * 0.5
+            let pinY = horizon + (h - horizon) * 0.42
             var pole = Path()
-            pole.move(to: CGPoint(x: fx, y: fy))
-            pole.addLine(to: CGPoint(x: fx, y: fy - 18))
-            ctx.stroke(pole, with: .color(YardTheme.paper2), lineWidth: 1.3)
+            pole.move(to: CGPoint(x: pinX, y: pinY))
+            pole.addLine(to: CGPoint(x: pinX, y: pinY - 18))
+            ctx.stroke(pole, with: .color(YardTheme.stageInk), lineWidth: 1.3)
+
             var flag = Path()
-            flag.move(to: CGPoint(x: fx, y: fy - 18))
-            flag.addLine(to: CGPoint(x: fx + 9, y: fy - 14))
-            flag.addLine(to: CGPoint(x: fx, y: fy - 10))
+            flag.move(to: CGPoint(x: pinX, y: pinY - 18))
+            flag.addLine(to: CGPoint(x: pinX + 9, y: pinY - 14.5))
+            flag.addLine(to: CGPoint(x: pinX, y: pinY - 11))
             flag.closeSubpath()
-            ctx.fill(flag, with: .color(YardTheme.flag))
+            ctx.fill(flag, with: .color(YardTheme.stageFlag))
         }
     }
 }

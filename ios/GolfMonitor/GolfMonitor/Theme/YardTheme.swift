@@ -1,21 +1,71 @@
 import SwiftUI
+import UIKit
+
+extension AppAppearance {
+    var colorScheme: ColorScheme? {
+        switch self {
+        case .system: return nil
+        case .light: return .light
+        case .dark: return .dark
+        }
+    }
+}
 
 enum YardTheme {
-    // Authentic yardage-book palette
-    static let paper = Color(red: 232 / 255, green: 224 / 255, blue: 208 / 255)      // #e8e0d0
-    static let paper2 = Color(red: 247 / 255, green: 243 / 255, blue: 234 / 255)     // #f7f3ea
-    static let paper3 = Color(red: 239 / 255, green: 233 / 255, blue: 220 / 255)     // #efe9dc
-    static let ink = Color(red: 27 / 255, green: 40 / 255, blue: 32 / 255)           // #1b2820
-    static let muted = Color(red: 63 / 255, green: 81 / 255, blue: 71 / 255)         // #3f5147
-    static let line = Color(red: 207 / 255, green: 198 / 255, blue: 180 / 255)       // #cfc6b4
-    static let lineStrong = Color(red: 179 / 255, green: 168 / 255, blue: 147 / 255) // #b3a893
-    static let green = Color(red: 22 / 255, green: 53 / 255, blue: 40 / 255)         // #163528
-    static let green2 = Color(red: 31 / 255, green: 74 / 255, blue: 54 / 255)        // #1f4a36
-    static let gold = Color(red: 141 / 255, green: 106 / 255, blue: 47 / 255)        // #8d6a2f
-    static let goldSoft = Color(red: 215 / 255, green: 195 / 255, blue: 154 / 255)   // #d7c39a
-    static let flag = Color(red: 143 / 255, green: 45 / 255, blue: 40 / 255)         // #8f2d28
-    static let flagSoft = Color(red: 143 / 255, green: 45 / 255, blue: 40 / 255).opacity(0.10)
-    static let stage = Color(red: 16 / 255, green: 36 / 255, blue: 28 / 255)         // #10241c
+    // MARK: - Semantic Adaptive Palette (Light: Yardage Paper · Dark: Night Fairway Slate)
+
+    /// App canvas background
+    static let paper = dynamic(light: 0xE8E0D0, dark: 0x0D1512)
+    /// Elevated card surface
+    static let paper2 = dynamic(light: 0xF7F3EA, dark: 0x15201B)
+    /// Secondary inset surface (table headers, fields, footers, neutral pills)
+    static let paper3 = dynamic(light: 0xEFE9DC, dark: 0x1C2B24)
+
+    /// Primary text and metric values
+    static let ink = dynamic(light: 0x1B2820, dark: 0xEFEAE0)
+    /// Secondary text, eyebrows, footnotes
+    static let muted = dynamic(light: 0x3F5147, dark: 0xA3B4AA)
+    /// Hairline dividers and card borders
+    static let line = dynamic(light: 0xCFC6B4, dark: 0x283A31)
+    /// Stronger borders (inputs, subtle buttons)
+    static let lineStrong = dynamic(light: 0xB3A893, dark: 0x3B5347)
+
+    /// Primary accent tint (links, secondary button text/borders, active icons, sliders, tab tint)
+    static let green = dynamic(light: 0x163528, dark: 0x7EC29A)
+    /// Secondary accent green
+    static let green2 = dynamic(light: 0x1F4A36, dark: 0x2E684C)
+
+    /// High-contrast protagonist numerals (Hero Carry, Summary values, Headers)
+    static let heroNumber = dynamic(light: 0x163528, dark: 0xF3EFE6)
+    /// Solid prominent button / active club / active badge fill
+    static let actionBg = dynamic(light: 0x163528, dark: 0x245940)
+    /// Foreground on solid prominent green fills
+    static let onAction = Color(hex: "#F7F3EA")
+
+    /// Warm brass / parchment gold accents (trial badge, est. markers)
+    static let gold = dynamic(light: 0x8D6A2F, dark: 0xD8BC87)
+    static let goldSoft = dynamic(light: 0xD7C39A, dark: 0xC7AE7D)
+    static let goldTint = dynamic(light: 0xD7C39A, lightAlpha: 0.28, dark: 0xD8BC87, darkAlpha: 0.16)
+    static let rowHighlight = dynamic(light: 0xD7C39A, lightAlpha: 0.20, dark: 0x7EC29A, darkAlpha: 0.12)
+
+    /// Semantic flag / warning / destructive crimson
+    static let flag = dynamic(light: 0x8F2D28, dark: 0xE57D76)
+    static let flagSoft = dynamic(light: 0x8F2D28, lightAlpha: 0.10, dark: 0xE57D76, darkAlpha: 0.16)
+
+    // MARK: - Masthead & Dark Optical Stage Tokens (Always high-contrast on dark backdrop)
+
+    static let mastheadBg = dynamic(light: 0x163528, dark: 0x101C16)
+    static let mastheadInk = Color(hex: "#F7F3EA")
+    static let mastheadSub = Color(hex: "#D7C39A")
+    static let mastheadBorder = dynamic(light: 0x8D6A2F, lightAlpha: 0.55, dark: 0x2B4036, darkAlpha: 1.0)
+
+    static let stage = dynamic(light: 0x10241C, dark: 0x09120E)
+    static let stageBorder = dynamic(light: 0x1F4A36, dark: 0x2B4036)
+    static let stageInk = Color(hex: "#F7F3EA")
+    static let stageGold = Color(hex: "#D7C39A")
+    static let stageFlag = Color(hex: "#C9463E")
+
+    // MARK: - Typography & Geometry
 
     static let corner: CGFloat = 4
 
@@ -26,6 +76,34 @@ enum YardTheme {
     static let metricValue = Font.system(size: 20, weight: .semibold, design: .default).monospacedDigit()
     static let metricCompact = Font.system(size: 16, weight: .semibold, design: .default).monospacedDigit()
     static let eyebrow = Font.system(size: 10.5, weight: .semibold, design: .default)
+
+    static func dynamic(
+        light: UInt32,
+        lightAlpha: CGFloat = 1,
+        dark: UInt32,
+        darkAlpha: CGFloat = 1
+    ) -> Color {
+        Color(uiColor: dynamicUIColor(light: light, lightAlpha: lightAlpha, dark: dark, darkAlpha: darkAlpha))
+    }
+
+    static func dynamicUIColor(
+        light: UInt32,
+        lightAlpha: CGFloat = 1,
+        dark: UInt32,
+        darkAlpha: CGFloat = 1
+    ) -> UIColor {
+        UIColor { traits in
+            let isDark = traits.userInterfaceStyle == .dark
+            let hex = isDark ? dark : light
+            let alpha = isDark ? darkAlpha : lightAlpha
+            return UIColor(
+                red: CGFloat((hex >> 16) & 0xFF) / 255,
+                green: CGFloat((hex >> 8) & 0xFF) / 255,
+                blue: CGFloat(hex & 0xFF) / 255,
+                alpha: alpha
+            )
+        }
+    }
 }
 
 extension Color {
@@ -41,6 +119,7 @@ extension Color {
 }
 
 struct YardCardModifier: ViewModifier {
+    var selected: Bool = false
     var topRule: Color? = nil
 
     func body(content: Content) -> some View {
@@ -56,14 +135,14 @@ struct YardCardModifier: ViewModifier {
             .clipShape(RoundedRectangle(cornerRadius: YardTheme.corner, style: .continuous))
             .overlay(
                 RoundedRectangle(cornerRadius: YardTheme.corner, style: .continuous)
-                    .stroke(YardTheme.line, lineWidth: 1)
+                    .stroke(selected ? YardTheme.green.opacity(0.7) : YardTheme.line, lineWidth: selected ? 1.2 : 1)
             )
     }
 }
 
 extension View {
-    func yardCard(topRule: Color? = nil) -> some View {
-        modifier(YardCardModifier(topRule: topRule))
+    func yardCard(selected: Bool = false, topRule: Color? = nil) -> some View {
+        modifier(YardCardModifier(selected: selected, topRule: topRule))
     }
 }
 
@@ -110,30 +189,30 @@ struct YardBadge: View {
     private var foreground: Color {
         switch tone {
         case .neutral: return YardTheme.muted
-        case .green: return YardTheme.paper2
+        case .green: return YardTheme.onAction
         case .gold: return YardTheme.gold
         case .flag: return YardTheme.flag
-        case .darkStage: return YardTheme.paper2
+        case .darkStage: return YardTheme.stageInk
         }
     }
 
     private var background: Color {
         switch tone {
         case .neutral: return YardTheme.paper3
-        case .green: return YardTheme.green
-        case .gold: return YardTheme.goldSoft.opacity(0.28)
+        case .green: return YardTheme.actionBg
+        case .gold: return YardTheme.goldTint
         case .flag: return YardTheme.flagSoft
-        case .darkStage: return YardTheme.stage.opacity(0.82)
+        case .darkStage: return YardTheme.stage.opacity(0.86)
         }
     }
 
     private var border: Color {
         switch tone {
         case .neutral: return YardTheme.line
-        case .green: return YardTheme.green
+        case .green: return YardTheme.actionBg
         case .gold: return YardTheme.gold.opacity(0.45)
-        case .flag: return YardTheme.flag.opacity(0.4)
-        case .darkStage: return YardTheme.goldSoft.opacity(0.35)
+        case .flag: return YardTheme.flag.opacity(0.45)
+        case .darkStage: return YardTheme.stageGold.opacity(0.38)
         }
     }
 }
@@ -178,7 +257,7 @@ struct YardButtonStyle: ButtonStyle {
 
     private var foreground: Color {
         switch role {
-        case .prominent: return YardTheme.paper2
+        case .prominent: return YardTheme.onAction
         case .secondary: return YardTheme.green
         case .destructive: return YardTheme.flag
         case .subtle: return YardTheme.ink
@@ -187,7 +266,7 @@ struct YardButtonStyle: ButtonStyle {
 
     private var background: Color {
         switch role {
-        case .prominent: return YardTheme.green
+        case .prominent: return YardTheme.actionBg
         case .secondary: return YardTheme.paper2
         case .destructive: return YardTheme.flagSoft
         case .subtle: return YardTheme.paper3
@@ -196,8 +275,8 @@ struct YardButtonStyle: ButtonStyle {
 
     private var border: Color {
         switch role {
-        case .prominent: return YardTheme.green
-        case .secondary: return YardTheme.green
+        case .prominent: return YardTheme.actionBg
+        case .secondary: return YardTheme.green.opacity(0.75)
         case .destructive: return YardTheme.flag.opacity(0.45)
         case .subtle: return YardTheme.lineStrong
         }

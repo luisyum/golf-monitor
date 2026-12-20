@@ -10,6 +10,8 @@ struct MeasureView: View {
     @State private var showCalibration = false
     @State private var showTrialControls = true
 
+    private var t: L10n { store.l10n }
+
     var body: some View {
         ScrollView {
             VStack(spacing: 10) {
@@ -35,10 +37,10 @@ struct MeasureView: View {
                     if let movie = try await item.loadTransferable(type: PickedMovie.self) {
                         camera.analyzeVideo(at: movie.url, cleanupTempFile: true)
                     } else {
-                        store.discardReading("No se pudo leer el video seleccionado de la fototeca.")
+                        store.discardReading(t.videoImportReadFailed)
                     }
                 } catch {
-                    store.discardReading("Error al importar el video: \(error.localizedDescription)")
+                    store.discardReading(t.videoImportError(error.localizedDescription))
                 }
                 pickedVideo = nil
             }
@@ -68,6 +70,7 @@ struct MeasureView: View {
                         distanceMeters: store.cameraDistance,
                         trackBall: store.mode == .ball && store.environment != .indoor,
                         motionEnergy: camera.liveMotionEnergy,
+                        l10n: t,
                         onSwitchCamera: { camera.switchFacing() },
                         onToggleShutter: { camera.setFastShutter(!camera.fastShutterEnabled) },
                         fastShutterEnabled: camera.fastShutterEnabled
@@ -75,12 +78,13 @@ struct MeasureView: View {
                 }
                 .overlay(
                     RoundedRectangle(cornerRadius: YardTheme.corner, style: .continuous)
-                        .stroke(YardTheme.green2, lineWidth: 1)
+                        .stroke(YardTheme.stageBorder, lineWidth: 1)
                 )
             } else {
                 FlightCanvas(
                     course: store.course,
                     unit: store.unit,
+                    l10n: t,
                     flight: store.lastFlight,
                     record: store.lastRecord,
                     history: store.history,
@@ -103,12 +107,12 @@ struct MeasureView: View {
                     ProgressView()
                         .controlSize(.small)
                         .tint(YardTheme.green)
-                    Text(camera.videoStageText.isEmpty ? "Analizando video…" : camera.videoStageText)
+                    Text(camera.videoStageText.isEmpty ? t.analyzingVideoDefault : camera.videoStageText)
                         .font(.system(size: 13.5, weight: .semibold).monospacedDigit())
                         .foregroundStyle(YardTheme.ink)
                 }
                 Spacer()
-                Button("Cancelar") {
+                Button(t.cancel) {
                     camera.cancelVideoAnalysis()
                 }
                 .font(.system(size: 12.5, weight: .semibold))
@@ -128,10 +132,9 @@ struct MeasureView: View {
         let rec = store.lastRecord
 
         return VStack(alignment: .leading, spacing: 0) {
-            // Card header + Hero Carry
             VStack(alignment: .leading, spacing: 8) {
                 HStack(alignment: .center, spacing: 6) {
-                    YardEyebrow(text: "Carry")
+                    YardEyebrow(text: t.carryLabel)
                     Spacer()
                     if let rec {
                         YardBadge(
@@ -140,11 +143,11 @@ struct MeasureView: View {
                             uppercase: false
                         )
                         YardBadge(
-                            text: rec.source == .prueba ? "Prueba · Simulación" : rec.source.badge,
+                            text: t.sourceBadge(rec.source, expandedTrial: true),
                             tone: rec.source == .prueba ? .gold : .green
                         )
                     } else {
-                        YardBadge(text: store.game.name, tone: .neutral)
+                        YardBadge(text: t.gameName(store.game), tone: .neutral)
                     }
                 }
 
@@ -153,7 +156,7 @@ struct MeasureView: View {
                         if let rec {
                             Text(Units.carryText(rec.carry, unit: store.unit))
                                 .font(YardTheme.carryHero)
-                                .foregroundStyle(YardTheme.green)
+                                .foregroundStyle(YardTheme.heroNumber)
                                 .contentTransition(.numericText())
                                 .animation(.easeOut(duration: 0.2), value: rec.id)
                         } else {
@@ -170,7 +173,7 @@ struct MeasureView: View {
 
                     VStack(alignment: .trailing, spacing: 4) {
                         HStack(spacing: 5) {
-                            Text("TOTAL")
+                            Text(t.totalLabel.uppercased())
                                 .font(.system(size: 10, weight: .semibold))
                                 .tracking(0.8)
                                 .foregroundStyle(YardTheme.muted)
@@ -189,7 +192,7 @@ struct MeasureView: View {
                             .foregroundStyle(pts > 0 ? YardTheme.green : YardTheme.muted)
                         } else if let tempo = rec?.tempo {
                             HStack(spacing: 4) {
-                                Text("RITMO")
+                                Text(t.tempoLabel.uppercased())
                                     .font(.system(size: 10, weight: .semibold))
                                     .tracking(0.8)
                                     .foregroundStyle(YardTheme.muted)
@@ -198,7 +201,7 @@ struct MeasureView: View {
                                     .foregroundStyle(YardTheme.ink)
                             }
                         } else if store.players.count > 1 {
-                            Text("Turno: \(store.currentPlayer.name)")
+                            Text(t.turnPrefix(store.currentPlayer.name))
                                 .font(.system(size: 12, weight: .medium))
                                 .foregroundStyle(YardTheme.gold)
                         }
@@ -211,23 +214,22 @@ struct MeasureView: View {
 
             Divider().overlay(YardTheme.line)
 
-            // 2x3 Technical Metrics Grid
             VStack(spacing: 0) {
                 HStack(spacing: 0) {
                     metricCell(
-                        label: "Palo",
+                        label: t.clubSpeedLabel,
                         value: rec.map { "\(Int($0.clubMph.rounded())) mph" } ?? "—",
                         estimated: false
                     )
                     cellDivider
                     metricCell(
-                        label: "Bola",
+                        label: t.ballSpeedLabel,
                         value: rec.map { "\(Int($0.ballMph.rounded())) mph" } ?? "—",
                         estimated: rec?.ballEstimated ?? false
                     )
                     cellDivider
                     metricCell(
-                        label: "Salida",
+                        label: t.launchLabel,
                         value: rec.map { String(format: "%.0f°", $0.launch) } ?? "—",
                         estimated: rec?.launchEstimated ?? false
                     )
@@ -237,20 +239,20 @@ struct MeasureView: View {
 
                 HStack(spacing: 0) {
                     metricCell(
-                        label: "Altura",
+                        label: t.apexLabel,
                         value: rec.map { Units.format($0.apex, unit: store.unit) } ?? "—",
                         estimated: false
                     )
                     cellDivider
                     metricCell(
-                        label: "Tiempo",
+                        label: t.flightTimeLabel,
                         value: rec.map { String(format: "%.1f s", $0.time) } ?? "—",
                         estimated: false
                     )
                     cellDivider
                     metricCell(
-                        label: "Desvío",
-                        value: rec.map { ShotQuality.sideText($0, unit: store.unit) } ?? "—",
+                        label: t.offlineLabel,
+                        value: rec.map { ShotQuality.sideText($0, unit: store.unit, lang: store.resolvedLanguage) } ?? "—",
                         estimated: false
                     )
                 }
@@ -258,7 +260,6 @@ struct MeasureView: View {
 
             Divider().overlay(YardTheme.line)
 
-            // Status & measurement integrity footer
             VStack(alignment: .leading, spacing: 4) {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     Image(systemName: store.statusIsWarning ? "exclamationmark.triangle.fill" : "checkmark.circle")
@@ -271,7 +272,7 @@ struct MeasureView: View {
                 }
 
                 if let rec {
-                    Text(ShotQuality.text(for: rec))
+                    Text(ShotQuality.text(for: rec, lang: store.resolvedLanguage))
                         .font(.system(size: 11))
                         .foregroundStyle(YardTheme.muted)
                         .lineSpacing(1)
@@ -300,7 +301,7 @@ struct MeasureView: View {
                     .tracking(0.8)
                     .foregroundStyle(YardTheme.muted)
                 if estimated {
-                    Text("est.")
+                    Text(t.estimatedTag)
                         .font(.system(size: 9, weight: .semibold))
                         .foregroundStyle(YardTheme.gold)
                 }
@@ -321,9 +322,9 @@ struct MeasureView: View {
     private var quickClubRail: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {
-                YardEyebrow(text: "Palo activo")
+                YardEyebrow(text: t.activeClubTitle)
                 Spacer()
-                Text("\(store.club.name) · \(store.club.loftText)")
+                Text("\(t.clubName(store.club)) · \(store.club.loftText)")
                     .font(.system(size: 12, weight: .semibold).monospacedDigit())
                     .foregroundStyle(YardTheme.ink)
             }
@@ -341,20 +342,20 @@ struct MeasureView: View {
                                     .font(.system(size: 14, weight: .bold).monospacedDigit())
                                 Text(club.loftText)
                                     .font(.system(size: 10, weight: .medium).monospacedDigit())
-                                    .opacity(selected ? 0.84 : 0.72)
+                                    .opacity(selected ? 0.86 : 0.75)
                             }
                             .frame(minWidth: 48, minHeight: 44)
                             .padding(.horizontal, 6)
-                            .foregroundStyle(selected ? YardTheme.paper2 : YardTheme.ink)
-                            .background(selected ? YardTheme.green : YardTheme.paper2)
+                            .foregroundStyle(selected ? YardTheme.onAction : YardTheme.ink)
+                            .background(selected ? YardTheme.actionBg : YardTheme.paper2)
                             .clipShape(RoundedRectangle(cornerRadius: YardTheme.corner, style: .continuous))
                             .overlay(
                                 RoundedRectangle(cornerRadius: YardTheme.corner, style: .continuous)
-                                    .stroke(selected ? YardTheme.green : YardTheme.line, lineWidth: 1)
+                                    .stroke(selected ? YardTheme.actionBg : YardTheme.line, lineWidth: 1)
                             )
                         }
                         .buttonStyle(.plain)
-                        .accessibilityLabel("\(club.name), loft \(club.loftText)")
+                        .accessibilityLabel("\(t.clubName(club)), loft \(club.loftText)")
                     }
                 }
             }
@@ -371,7 +372,7 @@ struct MeasureView: View {
                     camera.toggle()
                 } label: {
                     Label(
-                        camera.isRunning ? "Detener cámara" : "Usar cámara",
+                        camera.isRunning ? t.stopCamera : t.useCamera,
                         systemImage: camera.isRunning ? "stop.circle.fill" : "camera.fill"
                     )
                 }
@@ -379,7 +380,7 @@ struct MeasureView: View {
                 .disabled(camera.isAnalyzingVideo)
 
                 PhotosPicker(selection: $pickedVideo, matching: .videos) {
-                    Label("Subir video", systemImage: "film")
+                    Label(t.importVideo, systemImage: "film")
                         .font(.system(size: 15, weight: .semibold))
                         .frame(maxWidth: .infinity, minHeight: 44)
                         .padding(.horizontal, 12)
@@ -388,7 +389,7 @@ struct MeasureView: View {
                         .clipShape(RoundedRectangle(cornerRadius: YardTheme.corner, style: .continuous))
                         .overlay(
                             RoundedRectangle(cornerRadius: YardTheme.corner, style: .continuous)
-                                .stroke(YardTheme.green, lineWidth: 1)
+                                .stroke(YardTheme.green.opacity(0.75), lineWidth: 1)
                         )
                 }
                 .disabled(camera.isAnalyzingVideo)
@@ -403,7 +404,7 @@ struct MeasureView: View {
         }
     }
 
-    // MARK: - Collapsible Calibration & Environment Card
+    // MARK: - Collapsible Calibration & Setup Card
 
     private var calibrationCard: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -418,8 +419,8 @@ struct MeasureView: View {
                         .font(.system(size: 13, weight: .semibold))
                         .foregroundStyle(YardTheme.green)
                     VStack(alignment: .leading, spacing: 2) {
-                        YardEyebrow(text: "Calibración y entorno")
-                        Text("\(store.environment.shortLabel) · \(store.mode.label) · \(String(format: "%.1f m", store.cameraDistance)) · \(camera.fastShutterEnabled ? "1/1000 s" : "Auto")")
+                        YardEyebrow(text: t.calibrationTitle)
+                        Text("\(t.envShortLabel(store.environment)) · \(t.trackingModeLabel(store.mode)) · \(String(format: "%.1f m", store.cameraDistance)) · \(t.appearanceLabel(store.appearance))")
                             .font(.system(size: 12.5, weight: .medium).monospacedDigit())
                             .foregroundStyle(YardTheme.ink)
                             .lineLimit(1)
@@ -440,29 +441,57 @@ struct MeasureView: View {
 
                 VStack(alignment: .leading, spacing: 12) {
                     VStack(alignment: .leading, spacing: 5) {
-                        YardEyebrow(text: "Lugar")
-                        Picker("Lugar", selection: Binding(
+                        YardEyebrow(text: t.appearanceTitle)
+                        Picker(t.appearanceTitle, selection: Binding(
+                            get: { store.appearance },
+                            set: { store.setAppearance($0) }
+                        )) {
+                            ForEach(AppAppearance.allCases) { option in
+                                Text(t.appearanceLabel(option)).tag(option)
+                            }
+                        }
+                        .pickerStyle(.segmented)
+                    }
+
+                    VStack(alignment: .leading, spacing: 5) {
+                        YardEyebrow(text: t.languageTitle)
+                        Picker(t.languageTitle, selection: Binding(
+                            get: { store.language },
+                            set: { store.setLanguage($0) }
+                        )) {
+                            ForEach(AppLanguage.allCases) { option in
+                                Text(option.label(in: store.resolvedLanguage)).tag(option)
+                            }
+                        }
+                        .pickerStyle(.segmented)
+                    }
+
+                    Divider().overlay(YardTheme.line)
+
+                    VStack(alignment: .leading, spacing: 5) {
+                        YardEyebrow(text: t.environmentTitle)
+                        Picker(t.environmentTitle, selection: Binding(
                             get: { store.environment },
                             set: { store.setEnvironment($0) }
                         )) {
                             ForEach(HittingEnvironment.allCases) { env in
-                                Text(env.shortLabel).tag(env)
+                                Text(t.envShortLabel(env)).tag(env)
                             }
                         }
                         .pickerStyle(.segmented)
-                        Text(store.environment.note)
+                        Text(t.envNote(store.environment))
                             .font(.system(size: 12))
                             .foregroundStyle(YardTheme.muted)
                     }
 
                     VStack(alignment: .leading, spacing: 5) {
-                        YardEyebrow(text: "Modo de lectura")
-                        Picker("Modo", selection: Binding(
+                        YardEyebrow(text: t.trackingModeTitle)
+                        Picker(t.trackingModeTitle, selection: Binding(
                             get: { store.mode },
                             set: { store.setMode($0) }
                         )) {
                             ForEach(TrackingMode.allCases) { mode in
-                                Text(mode.label).tag(mode)
+                                Text(t.trackingModeLabel(mode)).tag(mode)
                             }
                         }
                         .pickerStyle(.segmented)
@@ -471,15 +500,15 @@ struct MeasureView: View {
 
                     HStack(spacing: 10) {
                         VStack(alignment: .leading, spacing: 5) {
-                            YardEyebrow(text: "Lente")
-                            Picker("Cámara", selection: Binding(
+                            YardEyebrow(text: t.lensTitle)
+                            Picker(t.lensTitle, selection: Binding(
                                 get: { camera.facing },
                                 set: { newVal in
                                     if newVal != camera.facing { camera.switchFacing() }
                                 }
                             )) {
                                 ForEach(CameraFacing.allCases) { f in
-                                    Text(f.label).tag(f)
+                                    Text(t.cameraFacingLabel(f)).tag(f)
                                 }
                             }
                             .pickerStyle(.segmented)
@@ -487,12 +516,12 @@ struct MeasureView: View {
                         .frame(maxWidth: .infinity)
 
                         VStack(alignment: .leading, spacing: 5) {
-                            YardEyebrow(text: "Obturador")
+                            YardEyebrow(text: t.shutterTitle)
                             Toggle(isOn: Binding(
                                 get: { camera.fastShutterEnabled },
                                 set: { camera.setFastShutter($0) }
                             )) {
-                                Text("Rápido")
+                                Text(t.fastShutterLabel)
                                     .font(.system(size: 13, weight: .medium))
                                     .foregroundStyle(YardTheme.ink)
                             }
@@ -502,7 +531,7 @@ struct MeasureView: View {
                     }
 
                     sliderRow(
-                        title: "Distancia cámara–bola",
+                        title: t.distanceSliderTitle,
                         valueText: String(format: "%.1f m", store.cameraDistance),
                         value: $store.cameraDistance,
                         range: 0.5...6.0,
@@ -510,7 +539,7 @@ struct MeasureView: View {
                     )
 
                     sliderRow(
-                        title: "Sensibilidad de movimiento",
+                        title: t.sensitivitySliderTitle,
                         valueText: "\(store.sensitivity)",
                         value: Binding(
                             get: { Double(store.sensitivity) },
@@ -526,7 +555,7 @@ struct MeasureView: View {
         .yardCard()
     }
 
-    // MARK: - Trial / Simulation Card (Explicitly Badged)
+    // MARK: - Trial / Simulation Card
 
     private var trialCard: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -539,10 +568,10 @@ struct MeasureView: View {
                 HStack(spacing: 8) {
                     VStack(alignment: .leading, spacing: 2) {
                         HStack(spacing: 6) {
-                            YardEyebrow(text: "Golpe de prueba")
-                            YardBadge(text: "Simulación", tone: .gold)
+                            YardEyebrow(text: t.trialCardTitle)
+                            YardBadge(text: t.simulationBadge, tone: .gold)
                         }
-                        Text("\(Int(store.trialClubMph.rounded())) mph · \(Int(store.trialLaunch.rounded()))° · \(directionText(store.trialDir))")
+                        Text("\(Int(store.trialClubMph.rounded())) mph · \(Int(store.trialLaunch.rounded()))° · \(t.directionText(store.trialDir))")
                             .font(.system(size: 12.5, weight: .medium).monospacedDigit())
                             .foregroundStyle(YardTheme.ink)
                     }
@@ -561,12 +590,12 @@ struct MeasureView: View {
                 Divider().overlay(YardTheme.line)
 
                 VStack(alignment: .leading, spacing: 11) {
-                    Text("Simulación manual para probar física, vistas y juegos sin cámara. No sustituye una lectura real.")
+                    Text(t.trialCardNote)
                         .font(.system(size: 12))
                         .foregroundStyle(YardTheme.muted)
 
                     sliderRow(
-                        title: "Velocidad del palo",
+                        title: t.trialClubSpeed,
                         valueText: "\(Int(store.trialClubMph.rounded())) mph",
                         value: $store.trialClubMph,
                         range: 35...130,
@@ -574,7 +603,7 @@ struct MeasureView: View {
                     )
 
                     sliderRow(
-                        title: "Ángulo de salida",
+                        title: t.trialLaunchAngle,
                         valueText: "\(Int(store.trialLaunch.rounded()))°",
                         value: $store.trialLaunch,
                         range: 4...45,
@@ -582,8 +611,8 @@ struct MeasureView: View {
                     )
 
                     sliderRow(
-                        title: "Dirección inicial",
-                        valueText: directionText(store.trialDir),
+                        title: t.trialDirection,
+                        valueText: t.directionText(store.trialDir),
                         value: $store.trialDir,
                         range: -15...15,
                         step: 1
@@ -592,7 +621,7 @@ struct MeasureView: View {
                     Button {
                         store.runTrialShot()
                     } label: {
-                        Label("Registrar golpe de prueba", systemImage: "figure.golf")
+                        Label(t.hitTrialShot, systemImage: "figure.golf")
                     }
                     .buttonStyle(YardButtonStyle(prominent: true))
                 }
@@ -622,12 +651,6 @@ struct MeasureView: View {
             Slider(value: value, in: range, step: step)
                 .tint(YardTheme.green)
         }
-    }
-
-    private func directionText(_ deg: Double) -> String {
-        let rounded = Int(deg.rounded())
-        if rounded == 0 { return "Recto" }
-        return rounded > 0 ? "\(rounded)° der." : "\(abs(rounded))° izq."
     }
 }
 

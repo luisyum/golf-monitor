@@ -129,7 +129,8 @@ enum SwingAnalyzer {
         cameraDistanceMeters: Double,
         trackBall: Bool,
         netMode: Bool,
-        smash: Double
+        smash: Double,
+        lang: ResolvedLanguage = .es
     ) -> SwingDecision {
         let recent = frames.filter { now - $0.time < 2.5 && $0.time <= now + 0.05 }
         if recent.count < 8 { return .none }
@@ -191,7 +192,7 @@ enum SwingAnalyzer {
             clubMph = ball / smash
         }
         if !(clubMph > 15 && clubMph < 150) || !clubMph.isFinite {
-            return .discarded("Lectura descartada: no se ve una velocidad de palo creíble. Ajusta la distancia de la cámara o la sensibilidad.")
+            return .discarded(L10n(lang: lang).discardedIncredibleSpeed)
         }
 
         return .shot(

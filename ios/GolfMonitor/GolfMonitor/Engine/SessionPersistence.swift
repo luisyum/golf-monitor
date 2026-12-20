@@ -2,6 +2,8 @@ import Foundation
 
 struct PersistedSessionState: Codable, Equatable, Sendable {
     var version: Int = 2
+    var appearance: AppAppearance = .system
+    var language: AppLanguage = .system
     var unit: DistanceUnit = .yards
     var clubId: String = "7i"
     var mode: TrackingMode = .ball
@@ -20,6 +22,77 @@ struct PersistedSessionState: Codable, Equatable, Sendable {
     var turn: Int = 0
     var players: [Player] = [Player(name: "Jugador 1")]
     var history: [ShotRecord] = []
+
+    init(
+        version: Int = 2,
+        appearance: AppAppearance = .system,
+        language: AppLanguage = .system,
+        unit: DistanceUnit = .yards,
+        clubId: String = "7i",
+        mode: TrackingMode = .ball,
+        environment: HittingEnvironment = .range,
+        cameraDistance: Double = 2.5,
+        sensitivity: Int = 26,
+        cameraFacing: CameraFacing = .back,
+        fastShutter: Bool = true,
+        stageView: StageViewMode = .field,
+        trialClubMph: Double = 80,
+        trialLaunch: Double = 16,
+        trialDir: Double = 0,
+        courseId: String = "range",
+        gameId: String = "free",
+        ladder: Int = 0,
+        turn: Int = 0,
+        players: [Player] = [Player(name: "Jugador 1")],
+        history: [ShotRecord] = []
+    ) {
+        self.version = version
+        self.appearance = appearance
+        self.language = language
+        self.unit = unit
+        self.clubId = clubId
+        self.mode = mode
+        self.environment = environment
+        self.cameraDistance = cameraDistance
+        self.sensitivity = sensitivity
+        self.cameraFacing = cameraFacing
+        self.fastShutter = fastShutter
+        self.stageView = stageView
+        self.trialClubMph = trialClubMph
+        self.trialLaunch = trialLaunch
+        self.trialDir = trialDir
+        self.courseId = courseId
+        self.gameId = gameId
+        self.ladder = ladder
+        self.turn = turn
+        self.players = players
+        self.history = history
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        version = try c.decodeIfPresent(Int.self, forKey: .version) ?? 2
+        appearance = try c.decodeIfPresent(AppAppearance.self, forKey: .appearance) ?? .system
+        language = try c.decodeIfPresent(AppLanguage.self, forKey: .language) ?? .system
+        unit = try c.decodeIfPresent(DistanceUnit.self, forKey: .unit) ?? .yards
+        clubId = try c.decodeIfPresent(String.self, forKey: .clubId) ?? "7i"
+        mode = try c.decodeIfPresent(TrackingMode.self, forKey: .mode) ?? .ball
+        environment = try c.decodeIfPresent(HittingEnvironment.self, forKey: .environment) ?? .range
+        cameraDistance = try c.decodeIfPresent(Double.self, forKey: .cameraDistance) ?? 2.5
+        sensitivity = try c.decodeIfPresent(Int.self, forKey: .sensitivity) ?? 26
+        cameraFacing = try c.decodeIfPresent(CameraFacing.self, forKey: .cameraFacing) ?? .back
+        fastShutter = try c.decodeIfPresent(Bool.self, forKey: .fastShutter) ?? true
+        stageView = try c.decodeIfPresent(StageViewMode.self, forKey: .stageView) ?? .field
+        trialClubMph = try c.decodeIfPresent(Double.self, forKey: .trialClubMph) ?? 80
+        trialLaunch = try c.decodeIfPresent(Double.self, forKey: .trialLaunch) ?? 16
+        trialDir = try c.decodeIfPresent(Double.self, forKey: .trialDir) ?? 0
+        courseId = try c.decodeIfPresent(String.self, forKey: .courseId) ?? "range"
+        gameId = try c.decodeIfPresent(String.self, forKey: .gameId) ?? "free"
+        ladder = try c.decodeIfPresent(Int.self, forKey: .ladder) ?? 0
+        turn = try c.decodeIfPresent(Int.self, forKey: .turn) ?? 0
+        players = try c.decodeIfPresent([Player].self, forKey: .players) ?? [Player(name: "Jugador 1")]
+        history = try c.decodeIfPresent([ShotRecord].self, forKey: .history) ?? []
+    }
 }
 
 final class SessionPersistence: Sendable {

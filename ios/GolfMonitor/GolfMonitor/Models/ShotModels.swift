@@ -28,6 +28,30 @@ enum CameraFacing: String, Codable, CaseIterable, Identifiable, Sendable {
     }
 }
 
+enum AppAppearance: String, Codable, CaseIterable, Identifiable, Sendable {
+    case system
+    case light
+    case dark
+
+    var id: String { rawValue }
+
+    var label: String {
+        switch self {
+        case .system: return "Sistema"
+        case .light: return "Claro"
+        case .dark: return "Oscuro"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .system: return "circle.lefthalf.filled"
+        case .light: return "sun.max"
+        case .dark: return "moon.stars"
+        }
+    }
+}
+
 enum StageViewMode: String, Codable, CaseIterable, Identifiable, Sendable {
     case field
     case profile
@@ -236,7 +260,26 @@ struct IncomingShot: Sendable {
 }
 
 enum ShotQuality {
-    static func text(for record: ShotRecord) -> String {
+    static func text(for record: ShotRecord, lang: ResolvedLanguage = .es) -> String {
+        if lang == .en {
+            let sim = "Carry, total, apex, and flight time are simulated, not radar-measured."
+            let whereNet = record.net ? "Into a net only initial launch is read. " : ""
+            if record.source == .prueba {
+                return "Manual test (simulation): ball speed derives from club smash factor. " + sim
+            }
+            let via = record.source == .video ? "video" : "camera"
+            if record.ballEstimated && record.launchEstimated {
+                return whereNet + "Club measured via \(via). Ball speed and launch derive from the selected club. " + sim
+            }
+            if record.ballEstimated {
+                return whereNet + "Club and launch measured via \(via). Ball speed derives from the selected club. " + sim
+            }
+            if record.launchEstimated {
+                return whereNet + "Club and ball measured via \(via). Launch derives from the selected club. " + sim
+            }
+            return whereNet + "Club and ball measured via \(via). Offline deviation was not measured. " + sim
+        }
+
         let sim = "Carry, total, altura y tiempo son una simulación, no un radar."
         let whereNet = record.net ? "Con red solo se lee el inicio del vuelo. " : ""
         if record.source == .prueba {
@@ -255,10 +298,11 @@ enum ShotQuality {
         return whereNet + "Palo y bola medidos con \(via). El desvío lateral no se midió. " + sim
     }
 
-    static func sideText(_ record: ShotRecord, unit: DistanceUnit) -> String {
+    static func sideText(_ record: ShotRecord, unit: DistanceUnit, lang: ResolvedLanguage = .es) -> String {
         if !record.sideKnown { return "—" }
-        if abs(Units.length(record.side, unit: unit)) < 0.5 { return "Recto" }
-        let way = record.side >= 0 ? "der." : "izq."
+        let t = L10n(lang: lang)
+        if abs(Units.length(record.side, unit: unit)) < 0.5 { return t.straightWord }
+        let way = record.side >= 0 ? t.rightSuffix : t.leftSuffix
         return Units.format(abs(record.side), unit: unit) + " " + way
     }
 }

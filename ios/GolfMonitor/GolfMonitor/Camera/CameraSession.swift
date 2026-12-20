@@ -9,6 +9,7 @@ struct CameraAnalysisConfig: Equatable, Sendable {
     var trackBall: Bool
     var netMode: Bool
     var smash: Double
+    var lang: ResolvedLanguage = .es
 }
 
 struct CameraFormatCandidate: Equatable, Sendable {
@@ -45,7 +46,6 @@ enum CameraFormatSelector {
                 fpsTier = Int(min(preferredMaxFps, c.maxFps).rounded(.down))
             }
 
-            // Favor 720p–1080p: plenty of detail for club/ball tracking without 4K bandwidth overhead.
             let resolutionScore: Double
             if c.width == 1280 && c.height == 720 {
                 resolutionScore = 40
@@ -163,7 +163,8 @@ private final class SwingProcessingWorker: @unchecked Sendable {
             cameraDistanceMeters: config.cameraDistance,
             trackBall: config.trackBall,
             netMode: config.netMode,
-            smash: config.smash
+            smash: config.smash,
+            lang: config.lang
         ) {
         case .none:
             break
@@ -197,7 +198,7 @@ final class CameraSession: NSObject, ObservableObject {
     @Published var activeFps: Int = 0
     @Published var activeShutterText: String = "Auto"
     @Published var liveMotionEnergy: Double = 0
-    @Published var cameraNote: String = "Sin cámara activa. Puedes grabar en vivo, subir un video o usar el golpe de prueba."
+    @Published var cameraNote: String = ""
 
     let captureSession = AVCaptureSession()
 
@@ -208,16 +209,26 @@ final class CameraSession: NSObject, ObservableObject {
     private nonisolated let workerBox = WorkerBox()
     private var videoTask: Task<Void, Never>?
 
+    private var l10n: L10n {
+        store?.l10n ?? L10n(lang: AppLanguage.system.resolved())
+    }
+
     func bind(store: SessionStore) {
         self.store = store
         self.facing = store.cameraFacing
         self.fastShutterEnabled = store.fastShutter
+        if cameraNote.isEmpty {
+            cameraNote = store.l10n.cameraIdleNote
+        }
         syncConfig()
     }
 
     func syncConfig() {
         guard let store else { return }
         let config = currentConfig(from: store)
+        if !isRunning && !isAnalyzingVideo {
+            cameraNote = store.l10n.cameraIdleNote
+        }
         if let worker = workerBox.current() {
             videoQueue.async {
                 worker.update(config: config)
@@ -259,22 +270,23 @@ final class CameraSession: NSObject, ObservableObject {
 
     func start() async {
         guard !isAnalyzingVideo else { return }
+        let t = l10n
         let auth = AVCaptureDevice.authorizationStatus(for: .video)
         if auth == .notDetermined {
             let granted = await AVCaptureDevice.requestAccess(for: .video)
             if !granted {
-                cameraNote = "Permiso de cámara denegado. Puedes analizar un video de la fototeca o usar el golpe de prueba."
+                cameraNote = t.cameraDeniedNote
                 store?.discardReading(cameraNote)
                 return
             }
         } else if auth != .authorized {
-            cameraNote = "Sin permiso de cámara. Actívalo en Ajustes o usa un video / golpe de prueba."
+            cameraNote = t.cameraNoPermissionNote
             store?.discardReading(cameraNote)
             return
         }
 
         let initialConfig = store.map { currentConfig(from: $0) }
-            ?? CameraAnalysisConfig(sensitivity: 26, cameraDistance: 2.5, trackBall: true, netMode: false, smash: 1.33)
+            ?? CameraAnalysisConfig(sensitivity: 26, cameraDistance: 2.5, trackBall: true, netMode: false, smash: 1.33, lang: t.lang)
 
         let createdWorker = SwingProcessingWorker(config: initialConfig) { [weak self] event in
             Task { @MainActor [weak self] in
@@ -349,13 +361,14 @@ final class CameraSession: NSObject, ObservableObject {
             activeFps = info.fps
             activeShutterText = info.shutter
             liveMotionEnergy = 0
-            cameraNote = "Cámara activa a \(info.fps) fps (\(info.shutter)). Alinea la bola en el recuadro inferior y haz tu swing."
+            cameraNote = l10n.cameraActiveNote(fps: info.fps, shutter: info.shutter)
         case .failure(let error):
             isRunning = false
             activeFps = 0
             activeShutterText = "Auto"
-            cameraNote = error.message
-            store?.discardReading(error.message)
+            let message = error.message(in: l10n)
+            cameraNote = message
+            store?.discardReading(message)
         }
     }
 
@@ -373,7 +386,7 @@ final class CameraSession: NSObject, ObservableObject {
         liveMotionEnergy = 0
         activeFps = 0
         if !silent {
-            cameraNote = "Cámara detenida."
+            cameraNote = l10n.cameraStoppedNote
         }
     }
 
@@ -383,7 +396,7 @@ final class CameraSession: NSObject, ObservableObject {
         isAnalyzingVideo = false
         videoProgress = 0
         videoStageText = ""
-        cameraNote = "Análisis de video cancelado."
+        cameraNote = l10n.videoCancelledNote
     }
 
     func analyzeVideo(at url: URL, cleanupTempFile: Bool = false) {
@@ -392,10 +405,11 @@ final class CameraSession: NSObject, ObservableObject {
         videoTask?.cancel()
 
         let config = currentConfig(from: store)
+        let t = L10n(lang: config.lang)
         isAnalyzingVideo = true
         videoProgress = 0
-        videoStageText = "Cargando video…"
-        cameraNote = "Preparando análisis del video seleccionado…"
+        videoStageText = t.loadingVideo
+        cameraNote = t.videoPreparingNote
 
         let reportProgress: @Sendable (Double, String) -> Void = { [weak self] progress, stage in
             Task { @MainActor [weak self] in
@@ -429,13 +443,13 @@ final class CameraSession: NSObject, ObservableObject {
 
             switch outcome {
             case .shot(let reading):
-                self.cameraNote = "Swing detectado en el video."
+                self.cameraNote = self.l10n.videoDetectedNote
                 self.record(reading, source: .video)
             case .discarded(let reason):
                 self.cameraNote = reason
                 self.store?.discardReading(reason)
             case .noSwing:
-                let msg = "No se encontró un swing claro en el video. Graba de lado con el teléfono quieto y buena luz."
+                let msg = self.l10n.videoNoSwingNote
                 self.cameraNote = msg
                 self.store?.discardReading(msg)
             case .failed(let msg):
@@ -453,7 +467,7 @@ final class CameraSession: NSObject, ObservableObject {
             cameraNote = reason
             store?.discardReading(reason)
         case .shot(let reading):
-            cameraNote = "Golpe leído con cámara (\(activeFps) fps)."
+            cameraNote = l10n.cameraShotNote(fps: activeFps)
             record(reading, source: .camara)
         }
     }
@@ -479,7 +493,8 @@ final class CameraSession: NSObject, ObservableObject {
             cameraDistance: store.cameraDistance,
             trackBall: store.mode == .ball && store.environment != .indoor,
             netMode: store.environment == .net,
-            smash: store.club.smash
+            smash: store.club.smash,
+            lang: store.resolvedLanguage
         )
     }
 
@@ -560,6 +575,7 @@ final class CameraSession: NSObject, ObservableObject {
         config: CameraAnalysisConfig,
         onProgress: @escaping @Sendable (Double, String) -> Void
     ) async -> VideoAnalysisOutcome {
+        let t = L10n(lang: config.lang)
         let asset = AVURLAsset(url: url)
         let tracks: [AVAssetTrack]
         let duration: CMTime
@@ -567,23 +583,23 @@ final class CameraSession: NSObject, ObservableObject {
             tracks = try await asset.loadTracks(withMediaType: .video)
             duration = try await asset.load(.duration)
         } catch {
-            return .failed("No se pudo abrir el video. Verifica que esté descargado en el dispositivo.")
+            return .failed(t.videoOpenFailedNote)
         }
 
         guard let track = tracks.first else {
-            return .failed("El archivo seleccionado no contiene una pista de video.")
+            return .failed(t.videoNoTrackNote)
         }
 
         let totalSeconds = CMTimeGetSeconds(duration)
         guard totalSeconds.isFinite && totalSeconds > 0.1 else {
-            return .failed("El video es demasiado corto para detectar un swing.")
+            return .failed(t.videoTooShortNote)
         }
 
         let reader: AVAssetReader
         do {
             reader = try AVAssetReader(asset: asset)
         } catch {
-            return .failed("No se pudo leer el formato de este video.")
+            return .failed(t.videoFormatErrorNote)
         }
 
         let settings: [String: Any] = [
@@ -592,11 +608,11 @@ final class CameraSession: NSObject, ObservableObject {
         let output = AVAssetReaderTrackOutput(track: track, outputSettings: settings)
         output.alwaysCopiesSampleData = false
         guard reader.canAdd(output) else {
-            return .failed("No se pudo decodificar la pista de video.")
+            return .failed(t.videoDecodeErrorNote)
         }
         reader.add(output)
         guard reader.startReading() else {
-            return .failed("No se pudo iniciar la lectura del video.")
+            return .failed(t.videoStartReadErrorNote)
         }
 
         var previous: [UInt8]?
@@ -619,7 +635,7 @@ final class CameraSession: NSObject, ObservableObject {
             let percent = Int((progress * 100).rounded())
             if percent >= lastReportedPercent + 4 {
                 lastReportedPercent = percent
-                onProgress(progress, "Analizando cuadros (\(percent)%)…")
+                onProgress(progress, t.analyzingFrames(percent: percent))
             }
 
             CVPixelBufferLockBaseAddress(buffer, .readOnly)
@@ -654,11 +670,12 @@ final class CameraSession: NSObject, ObservableObject {
                     cameraDistanceMeters: config.cameraDistance,
                     trackBall: config.trackBall,
                     netMode: config.netMode,
-                    smash: config.smash
+                    smash: config.smash,
+                    lang: config.lang
                 ) {
                 case .shot(let reading):
                     reader.cancelReading()
-                    onProgress(1, "Swing detectado")
+                    onProgress(1, t.swingDetectedStage)
                     return .shot(reading)
                 case .discarded(let reason):
                     lastDiscardReason = reason
@@ -671,7 +688,7 @@ final class CameraSession: NSObject, ObservableObject {
         }
 
         if reader.status == .failed {
-            return .failed("Ocurrió un error al decodificar el video.")
+            return .failed(t.videoDecodeFailedNote)
         }
         if let reason = lastDiscardReason {
             return .discarded(reason)
@@ -701,14 +718,11 @@ private enum CameraStartError: Error, Sendable {
     case cannotConfigure
     case unavailable
 
-    var message: String {
+    func message(in l10n: L10n) -> String {
         switch self {
-        case .noDevice:
-            return "No hay cámara disponible en este dispositivo. Puedes usar un video o el golpe de prueba."
-        case .cannotConfigure:
-            return "No se pudo iniciar la cámara. Prueba con un video o con el golpe de prueba."
-        case .unavailable:
-            return "Cámara no disponible."
+        case .noDevice: return l10n.cameraNoDeviceNote
+        case .cannotConfigure: return l10n.cameraConfigFailedNote
+        case .unavailable: return l10n.cameraUnavailableNote
         }
     }
 }

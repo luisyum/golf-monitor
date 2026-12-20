@@ -41,6 +41,9 @@ targets:
         CFBundleDisplayName: Golf Monitor
         CFBundleShortVersionString: "1.1"
         CFBundleVersion: "2"
+        CFBundleLocalizations:
+          - es
+          - en
         LSRequiresIPhoneOS: true
         UILaunchScreen: {}
         UIStatusBarStyle: UIStatusBarStyleLightContent

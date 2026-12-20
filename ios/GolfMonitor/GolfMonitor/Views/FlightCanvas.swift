@@ -3,6 +3,7 @@ import SwiftUI
 struct FlightCanvas: View {
     let course: Course
     let unit: DistanceUnit
+    let l10n: L10n
     let flight: FlightResult?
     let record: ShotRecord?
     let history: [ShotRecord]
@@ -31,31 +32,31 @@ struct FlightCanvas: View {
             .clipShape(RoundedRectangle(cornerRadius: YardTheme.corner, style: .continuous))
             .overlay(
                 RoundedRectangle(cornerRadius: YardTheme.corner, style: .continuous)
-                    .stroke(YardTheme.green2, lineWidth: 1)
+                    .stroke(YardTheme.stageBorder, lineWidth: 1)
             )
 
             // Top stage HUD
             HStack(alignment: .center, spacing: 8) {
                 HStack(spacing: 6) {
-                    Text(course.name)
+                    Text(l10n.courseName(course))
                         .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(YardTheme.paper2)
+                        .foregroundStyle(YardTheme.stageInk)
                         .lineLimit(1)
                     if let target = activeTarget {
                         Text("·")
-                            .foregroundStyle(YardTheme.goldSoft)
-                        Text("OBJ \(Units.format(target.distanceMeters, unit: unit))")
+                            .foregroundStyle(YardTheme.stageGold)
+                        Text("\(l10n.targetShortPrefix) \(Units.format(target.distanceMeters, unit: unit))")
                             .font(.system(size: 10.5, weight: .bold).monospacedDigit())
-                            .foregroundStyle(YardTheme.goldSoft)
+                            .foregroundStyle(YardTheme.stageGold)
                     }
                 }
                 .padding(.horizontal, 8)
                 .padding(.vertical, 4)
-                .background(YardTheme.stage.opacity(0.84))
+                .background(YardTheme.stage.opacity(0.86))
                 .clipShape(RoundedRectangle(cornerRadius: 3, style: .continuous))
                 .overlay(
                     RoundedRectangle(cornerRadius: 3, style: .continuous)
-                        .stroke(YardTheme.goldSoft.opacity(0.28), lineWidth: 0.8)
+                        .stroke(YardTheme.stageGold.opacity(0.32), lineWidth: 0.8)
                 )
 
                 Spacer(minLength: 4)
@@ -80,27 +81,27 @@ struct FlightCanvas: View {
                 Button {
                     onSelectViewMode(mode)
                 } label: {
-                    Text(mode.label)
+                    Text(l10n.stageModeLabel(mode))
                         .font(.system(size: 10.5, weight: .semibold))
                         .padding(.horizontal, 8)
                         .padding(.vertical, 4)
-                        .foregroundStyle(active ? YardTheme.stage : YardTheme.paper2.opacity(0.86))
-                        .background(active ? YardTheme.paper2 : Color.clear)
+                        .foregroundStyle(active ? Color(hex: "#10241C") : YardTheme.stageInk.opacity(0.88))
+                        .background(active ? YardTheme.stageInk : Color.clear)
                         .clipShape(RoundedRectangle(cornerRadius: 2.5, style: .continuous))
                 }
                 .buttonStyle(.plain)
             }
         }
         .padding(2)
-        .background(YardTheme.stage.opacity(0.86))
+        .background(YardTheme.stage.opacity(0.88))
         .clipShape(RoundedRectangle(cornerRadius: 3.5, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: 3.5, style: .continuous)
-                .stroke(YardTheme.goldSoft.opacity(0.32), lineWidth: 0.8)
+                .stroke(YardTheme.stageGold.opacity(0.35), lineWidth: 0.8)
         )
     }
 
-    // MARK: - 1. Perspective Fairway View ("Campo")
+    // MARK: - 1. Perspective Fairway View ("Campo" / "Fairway")
 
     private var fieldPerspectiveCanvas: some View {
         TimelineView(.animation(minimumInterval: 1 / 60, paused: progress >= 1)) { _ in
@@ -109,7 +110,6 @@ struct FlightCanvas: View {
                 let h = size.height
                 let horizon = h * 0.36
 
-                // Sky
                 let skyRect = CGRect(x: 0, y: 0, width: w, height: horizon + 2)
                 ctx.fill(
                     Path(skyRect),
@@ -120,7 +120,6 @@ struct FlightCanvas: View {
                     )
                 )
 
-                // Subtle indoor architectural beams when in simulator course
                 if course.night {
                     var ceiling = Path()
                     for i in 1...4 {
@@ -128,17 +127,15 @@ struct FlightCanvas: View {
                         ceiling.move(to: CGPoint(x: 0, y: y))
                         ceiling.addLine(to: CGPoint(x: w, y: y))
                     }
-                    ctx.stroke(ceiling, with: .color(YardTheme.goldSoft.opacity(0.09)), lineWidth: 0.8)
+                    ctx.stroke(ceiling, with: .color(YardTheme.stageGold.opacity(0.10)), lineWidth: 0.8)
                 }
 
-                // Base rough ground
                 let roughColor = course.night ? Color(hex: "#123822") : Color(hex: "#276432")
                 ctx.fill(
                     Path(CGRect(x: 0, y: horizon, width: w, height: h - horizon)),
                     with: .color(roughColor)
                 )
 
-                // Elevated down-the-line camera with slight right offset so even 0° shots read as a true arc
                 let camLateral = 3.2
                 let camHeight = 4.6
                 let camBack = 14.0
@@ -155,7 +152,6 @@ struct FlightCanvas: View {
 
                 let maxDist = max(270.0, (flight?.total ?? 0) + 40)
 
-                // Fairway alternating mowed bands extending smoothly to the bottom foreground edge
                 let bandStep = 14.0
                 var d = -8.0
                 var bandIndex = 0
@@ -179,7 +175,6 @@ struct FlightCanvas: View {
                     bandIndex += 1
                 }
 
-                // Water hazard (Island green)
                 if let water = course.water {
                     let wHalf = 65.0
                     if let p1 = project(dist: water.start, lateral: -wHalf, height: 0),
@@ -203,7 +198,6 @@ struct FlightCanvas: View {
                     }
                 }
 
-                // Bunker
                 if let bunker = course.bunker,
                    let c = project(dist: bunker.distance, lateral: bunker.lateral, height: 0),
                    let edge = project(dist: bunker.distance, lateral: bunker.lateral + bunker.radius, height: 0) {
@@ -214,7 +208,6 @@ struct FlightCanvas: View {
                     ctx.stroke(Path(ellipseIn: rect), with: .color(Color(hex: "#b59d6d")), lineWidth: 1)
                 }
 
-                // Tree line framing along the rough (sized to stay comfortably below the top HUD)
                 if course.trees {
                     let treeDistances: [Double] = [44, 78, 118, 165, 220]
                     for (idx, td) in treeDistances.enumerated() {
@@ -235,13 +228,11 @@ struct FlightCanvas: View {
                     }
                 }
 
-                // Subtle horizon divider line
                 var hLine = Path()
                 hLine.move(to: CGPoint(x: 0, y: horizon))
                 hLine.addLine(to: CGPoint(x: w, y: horizon))
-                ctx.stroke(hLine, with: .color(YardTheme.stage.opacity(0.25)), lineWidth: 0.8)
+                ctx.stroke(hLine, with: .color(Color.black.opacity(0.22)), lineWidth: 0.8)
 
-                // Yardage markers (spaced cleanly so labels never overlap)
                 let marks: [Double] = course.id == "chip" ? [10, 20, 30, 40] : [50, 100, 150, 200, 250]
                 var lastLabelY: CGFloat = h + 40
                 for mark in marks {
@@ -254,20 +245,19 @@ struct FlightCanvas: View {
                     line.addLine(to: right)
                     ctx.stroke(
                         line,
-                        with: .color(YardTheme.paper2.opacity(0.24)),
+                        with: .color(YardTheme.stageInk.opacity(0.26)),
                         style: StrokeStyle(lineWidth: 0.9, dash: [4, 4])
                     )
 
                     if lastLabelY - right.y >= 12 && right.y > horizon + 5 && right.y < h - 10 {
                         let label = Text("\(Int(mark)) \(unit.short)")
                             .font(.system(size: 9.5, weight: .semibold).monospacedDigit())
-                            .foregroundStyle(YardTheme.paper2.opacity(0.92))
+                            .foregroundStyle(YardTheme.stageInk.opacity(0.94))
                         ctx.draw(label, at: CGPoint(x: min(w - 24, right.x + 18), y: right.y))
                         lastLabelY = right.y
                     }
                 }
 
-                // Course greens & flags
                 let allTargets: [(CourseTarget, Bool)] = {
                     if let active = activeTarget {
                         return [(active, true)]
@@ -284,7 +274,7 @@ struct FlightCanvas: View {
                     let ry = max(2.8, rx * 0.34)
                     let greenRect = CGRect(x: pt.x - rx, y: pt.y - ry, width: rx * 2, height: ry * 2)
                     ctx.fill(Path(ellipseIn: greenRect), with: .color(Color(hex: "#58ba61")))
-                    ctx.stroke(Path(ellipseIn: greenRect), with: .color(YardTheme.paper2.opacity(0.35)), lineWidth: 0.8)
+                    ctx.stroke(Path(ellipseIn: greenRect), with: .color(YardTheme.stageInk.opacity(0.38)), lineWidth: 0.8)
 
                     if isActiveGameTarget {
                         let ringYards: [Double] = gameId == "target" ? [14, 9, 5, 2] : (gameId == "ladder" ? [3] : [10, 5, 2])
@@ -293,40 +283,36 @@ struct FlightCanvas: View {
                                 let rrx = max(3, abs(re.x - pt.x))
                                 let rry = max(1.4, rrx * 0.34)
                                 let rr = CGRect(x: pt.x - rrx, y: pt.y - rry, width: rrx * 2, height: rry * 2)
-                                let ringColor = idx == ringYards.count - 1 ? YardTheme.flag : YardTheme.paper2.opacity(0.75)
+                                let ringColor = idx == ringYards.count - 1 ? YardTheme.stageFlag : YardTheme.stageInk.opacity(0.78)
                                 ctx.stroke(Path(ellipseIn: rr), with: .color(ringColor), lineWidth: 1)
                             }
                         }
                     }
 
-                    // Flagstick
                     let poleH = max(11, min(26, rx * 1.15))
                     var pole = Path()
                     pole.move(to: pt)
                     pole.addLine(to: CGPoint(x: pt.x, y: pt.y - poleH))
-                    ctx.stroke(pole, with: .color(YardTheme.paper2), lineWidth: 1.3)
+                    ctx.stroke(pole, with: .color(YardTheme.stageInk), lineWidth: 1.3)
 
                     var flag = Path()
                     flag.move(to: CGPoint(x: pt.x, y: pt.y - poleH))
                     flag.addLine(to: CGPoint(x: pt.x + poleH * 0.48, y: pt.y - poleH * 0.82))
                     flag.addLine(to: CGPoint(x: pt.x, y: pt.y - poleH * 0.64))
                     flag.closeSubpath()
-                    ctx.fill(flag, with: .color(isActiveGameTarget ? YardTheme.flag : Color(hex: "#c43e37")))
+                    ctx.fill(flag, with: .color(YardTheme.stageFlag))
                 }
 
-                // Tee marker at foreground
                 if let tee = project(dist: 0, lateral: 0, height: 0) {
                     let teeRect = CGRect(x: tee.x - 16, y: tee.y - 3, width: 32, height: 6)
-                    ctx.fill(Path(ellipseIn: teeRect), with: .color(YardTheme.paper2.opacity(0.28)))
-                    ctx.fill(Path(ellipseIn: CGRect(x: tee.x - 3, y: tee.y - 3, width: 6, height: 6)), with: .color(YardTheme.paper2))
+                    ctx.fill(Path(ellipseIn: teeRect), with: .color(YardTheme.stageInk.opacity(0.30)))
+                    ctx.fill(Path(ellipseIn: CGRect(x: tee.x - 3, y: tee.y - 3, width: 6, height: 6)), with: .color(YardTheme.stageInk))
                 }
 
-                // Flight trajectory + ground shadow + bounce/roll + apex drop-line
                 if let flight, flight.points.count >= 2 {
                     let visibleCount = max(2, Int(Double(flight.points.count) * progress))
                     let slice = Array(flight.points.prefix(visibleCount))
 
-                    // Ground shadow arc starting seamlessly from tee
                     var shadowPath = Path()
                     var startedShadow = false
                     if let teeP = project(dist: 0, lateral: 0, height: 0) {
@@ -342,9 +328,8 @@ struct FlightCanvas: View {
                             shadowPath.addLine(to: sp)
                         }
                     }
-                    ctx.stroke(shadowPath, with: .color(YardTheme.stage.opacity(0.42)), lineWidth: 2)
+                    ctx.stroke(shadowPath, with: .color(Color.black.opacity(0.36)), lineWidth: 2)
 
-                    // Air flight arc starting cleanly at tee
                     var airPath = Path()
                     var startedAir = false
                     var lastScreenPoint: CGPoint?
@@ -370,16 +355,15 @@ struct FlightCanvas: View {
 
                     ctx.stroke(
                         airPath,
-                        with: .color(YardTheme.stage.opacity(0.55)),
+                        with: .color(Color(hex: "#0D1E16").opacity(0.62)),
                         style: StrokeStyle(lineWidth: 4.8, lineCap: .round, lineJoin: .round)
                     )
                     ctx.stroke(
                         airPath,
-                        with: .color(YardTheme.paper2),
+                        with: .color(YardTheme.stageInk),
                         style: StrokeStyle(lineWidth: 2.5, lineCap: .round, lineJoin: .round)
                     )
 
-                    // Apex drop-line & pill badge offset cleanly beside the arc so it never collides with the curve
                     if progress > 0.72,
                        let apex = apexPoint,
                        apex.world.y > 2,
@@ -389,30 +373,29 @@ struct FlightCanvas: View {
                         drop.addLine(to: groundBelow)
                         ctx.stroke(
                             drop,
-                            with: .color(YardTheme.goldSoft.opacity(0.75)),
+                            with: .color(YardTheme.stageGold.opacity(0.78)),
                             style: StrokeStyle(lineWidth: 1, dash: [3, 3])
                         )
                         ctx.fill(
                             Path(ellipseIn: CGRect(x: apex.screen.x - 3, y: apex.screen.y - 3, width: 6, height: 6)),
-                            with: .color(YardTheme.goldSoft)
+                            with: .color(YardTheme.stageGold)
                         )
                         let placeLeft = apex.screen.x > w * 0.55
                         let labelCenterX = placeLeft ? max(56, apex.screen.x - 52) : min(w - 56, apex.screen.x + 52)
                         let labelCenterY = max(50, min(horizon - 10, apex.screen.y + 4))
                         let pill = CGRect(x: labelCenterX - 42, y: labelCenterY - 9, width: 84, height: 18)
-                        ctx.fill(Path(roundedRect: pill, cornerRadius: 3), with: .color(YardTheme.stage.opacity(0.78)))
-                        let apexLabel = Text("Ápice \(Units.format(apex.world.y, unit: unit))")
+                        ctx.fill(Path(roundedRect: pill, cornerRadius: 3), with: .color(Color(hex: "#0E2018").opacity(0.84)))
+                        let apexLabel = Text("\(l10n.apexWord) \(Units.format(apex.world.y, unit: unit))")
                             .font(.system(size: 9.5, weight: .bold).monospacedDigit())
-                            .foregroundStyle(YardTheme.paper2)
+                            .foregroundStyle(YardTheme.stageInk)
                         ctx.draw(apexLabel, at: CGPoint(x: labelCenterX, y: labelCenterY))
                     }
 
-                    // Landing carry ring & roll trace
                     if progress > 0.94,
                        let landPt = project(dist: flight.landX, lateral: flight.landZ, height: 0) {
                         ctx.stroke(
                             Path(ellipseIn: CGRect(x: landPt.x - 6, y: landPt.y - 2.6, width: 12, height: 5.2)),
-                            with: .color(YardTheme.goldSoft),
+                            with: .color(YardTheme.stageGold),
                             lineWidth: 1.4
                         )
                         if flight.roll > 0.5,
@@ -422,46 +405,44 @@ struct FlightCanvas: View {
                             rollPath.addLine(to: restPt)
                             ctx.stroke(
                                 rollPath,
-                                with: .color(YardTheme.goldSoft),
+                                with: .color(YardTheme.stageGold),
                                 style: StrokeStyle(lineWidth: 1.8, dash: [3, 3])
                             )
                             ctx.fill(
                                 Path(ellipseIn: CGRect(x: restPt.x - 3.5, y: restPt.y - 3.5, width: 7, height: 7)),
-                                with: .color(YardTheme.paper2)
+                                with: .color(YardTheme.stageInk)
                             )
                         }
                     } else if let ball = lastScreenPoint {
-                        // Moving golf ball
                         ctx.fill(
                             Path(ellipseIn: CGRect(x: ball.x - 6, y: ball.y - 6, width: 12, height: 12)),
-                            with: .color(YardTheme.goldSoft.opacity(0.35))
+                            with: .color(YardTheme.stageGold.opacity(0.35))
                         )
                         ctx.fill(
                             Path(ellipseIn: CGRect(x: ball.x - 3.5, y: ball.y - 3.5, width: 7, height: 7)),
-                            with: .color(YardTheme.paper2)
+                            with: .color(YardTheme.stageInk)
                         )
                     }
                 } else {
-                    // Subtle clean empty prompt on stage with light dark scrim for contrast
                     let scrimRect = CGRect(x: 0, y: h - 34, width: w, height: 34)
                     ctx.fill(
                         Path(scrimRect),
                         with: .linearGradient(
-                            Gradient(colors: [YardTheme.stage.opacity(0), YardTheme.stage.opacity(0.55)]),
+                            Gradient(colors: [Color.black.opacity(0), Color.black.opacity(0.50)]),
                             startPoint: CGPoint(x: 0, y: h - 34),
                             endPoint: CGPoint(x: 0, y: h)
                         )
                     )
-                    let prompt = Text("Haz un swing o dispara un golpe de prueba")
+                    let prompt = Text(l10n.stageEmptyPrompt)
                         .font(.system(size: 11.5, weight: .medium))
-                        .foregroundStyle(YardTheme.paper2.opacity(0.92))
+                        .foregroundStyle(YardTheme.stageInk.opacity(0.94))
                     ctx.draw(prompt, at: CGPoint(x: w * 0.5, y: h - 14))
                 }
             }
         }
     }
 
-    // MARK: - 2. Side Elevation Profile ("Perfil")
+    // MARK: - 2. Side Elevation Profile ("Perfil" / "Profile")
 
     private var sideProfileCanvas: some View {
         TimelineView(.animation(minimumInterval: 1 / 60, paused: progress >= 1)) { _ in
@@ -475,7 +456,6 @@ struct FlightCanvas: View {
                 let plotW = max(1, w - padL - padR)
                 let plotH = max(1, h - padT - padB)
 
-                // Dark blueprint yardage background
                 ctx.fill(Path(CGRect(origin: .zero, size: size)), with: .color(YardTheme.stage))
 
                 let maxMetersX: Double = {
@@ -504,7 +484,6 @@ struct FlightCanvas: View {
                     return CGPoint(x: padL + nx * plotW, y: padT + (1 - ny) * plotH)
                 }
 
-                // Horizontal height gridlines (4 clean even bands: e.g. 10, 20, 30, 40)
                 let ySteps = 4
                 for i in 0...ySteps {
                     let frac = Double(i) / Double(ySteps)
@@ -515,18 +494,17 @@ struct FlightCanvas: View {
                     gl.addLine(to: CGPoint(x: w - padR, y: y))
                     ctx.stroke(
                         gl,
-                        with: .color(i == 0 ? YardTheme.goldSoft.opacity(0.65) : YardTheme.paper2.opacity(0.10)),
+                        with: .color(i == 0 ? YardTheme.stageGold.opacity(0.68) : YardTheme.stageInk.opacity(0.11)),
                         lineWidth: i == 0 ? 1.2 : 0.8
                     )
                     if i > 0 {
                         let lbl = Text("\(Int(Units.length(ym, unit: unit).rounded()))")
                             .font(.system(size: 9.5, weight: .medium).monospacedDigit())
-                            .foregroundStyle(YardTheme.goldSoft.opacity(0.75))
+                            .foregroundStyle(YardTheme.stageGold.opacity(0.82))
                         ctx.draw(lbl, at: CGPoint(x: padL - 16, y: y))
                     }
                 }
 
-                // Vertical distance gridlines
                 let xUnitMax = Units.length(maxMetersX, unit: unit)
                 let xStepUnit: Double = xUnitMax <= 60 ? 10 : (xUnitMax <= 180 ? 30 : 50)
                 var xu = 0.0
@@ -536,34 +514,33 @@ struct FlightCanvas: View {
                     var vl = Path()
                     vl.move(to: CGPoint(x: pBottom.x, y: padT))
                     vl.addLine(to: pBottom)
-                    ctx.stroke(vl, with: .color(YardTheme.paper2.opacity(0.09)), lineWidth: 0.8)
+                    ctx.stroke(vl, with: .color(YardTheme.stageInk.opacity(0.10)), lineWidth: 0.8)
 
                     let lbl = Text("\(Int(xu))\(xu == xUnitMax ? " \(unit.short)" : "")")
                         .font(.system(size: 9.5, weight: .medium).monospacedDigit())
-                        .foregroundStyle(YardTheme.paper2.opacity(0.72))
+                        .foregroundStyle(YardTheme.stageInk.opacity(0.76))
                     ctx.draw(lbl, at: CGPoint(x: pBottom.x, y: h - 13))
                     xu += xStepUnit
                 }
 
-                // Active target pin marker along turf
                 if let target = activeTarget {
                     let tp = point(xMeters: target.distanceMeters, yMeters: 0)
                     var pin = Path()
                     pin.move(to: tp)
                     pin.addLine(to: CGPoint(x: tp.x, y: tp.y - 26))
-                    ctx.stroke(pin, with: .color(YardTheme.flag), lineWidth: 1.5)
+                    ctx.stroke(pin, with: .color(YardTheme.stageFlag), lineWidth: 1.5)
                     var flag = Path()
                     flag.move(to: CGPoint(x: tp.x, y: tp.y - 26))
                     flag.addLine(to: CGPoint(x: tp.x + 11, y: tp.y - 21))
                     flag.addLine(to: CGPoint(x: tp.x, y: tp.y - 16))
                     flag.closeSubpath()
-                    ctx.fill(flag, with: .color(YardTheme.flag))
+                    ctx.fill(flag, with: .color(YardTheme.stageFlag))
                 }
 
                 guard let flight, flight.points.count >= 2 else {
-                    let empty = Text("Sin trayectoria registrada todavía")
+                    let empty = Text(l10n.profileEmptyPrompt)
                         .font(.system(size: 12, weight: .medium))
-                        .foregroundStyle(YardTheme.goldSoft.opacity(0.85))
+                        .foregroundStyle(YardTheme.stageGold.opacity(0.88))
                     ctx.draw(empty, at: CGPoint(x: padL + plotW * 0.5, y: padT + plotH * 0.5))
                     return
                 }
@@ -595,47 +572,44 @@ struct FlightCanvas: View {
                 ctx.fill(
                     area,
                     with: .linearGradient(
-                        Gradient(colors: [YardTheme.goldSoft.opacity(0.24), YardTheme.goldSoft.opacity(0.02)]),
+                        Gradient(colors: [YardTheme.stageGold.opacity(0.24), YardTheme.stageGold.opacity(0.02)]),
                         startPoint: CGPoint(x: 0, y: padT),
                         endPoint: CGPoint(x: 0, y: startP.y)
                     )
                 )
                 ctx.stroke(
                     curve,
-                    with: .color(YardTheme.paper2),
+                    with: .color(YardTheme.stageInk),
                     style: StrokeStyle(lineWidth: 2.4, lineCap: .round, lineJoin: .round)
                 )
 
-                // Launch degree tag placed cleanly inside the wedge under the flight line
                 if let rec = record {
                     let launchTag = Text(String(format: "%.0f°", rec.launch))
                         .font(.system(size: 10, weight: .bold).monospacedDigit())
-                        .foregroundStyle(YardTheme.goldSoft)
+                        .foregroundStyle(YardTheme.stageGold)
                     ctx.draw(launchTag, at: CGPoint(x: padL + 30, y: startP.y - 9))
                 }
 
-                // Apex callout
                 if progress > 0.65, let apex = apexPt {
                     var drop = Path()
                     drop.move(to: apex.screen)
                     drop.addLine(to: CGPoint(x: apex.screen.x, y: startP.y))
                     ctx.stroke(
                         drop,
-                        with: .color(YardTheme.goldSoft.opacity(0.65)),
+                        with: .color(YardTheme.stageGold.opacity(0.68)),
                         style: StrokeStyle(lineWidth: 1, dash: [3, 3])
                     )
                     ctx.fill(
                         Path(ellipseIn: CGRect(x: apex.screen.x - 3, y: apex.screen.y - 3, width: 6, height: 6)),
-                        with: .color(YardTheme.goldSoft)
+                        with: .color(YardTheme.stageGold)
                     )
-                    let text = Text("Ápice \(Units.format(apex.world.y, unit: unit))")
+                    let text = Text("\(l10n.apexWord) \(Units.format(apex.world.y, unit: unit))")
                         .font(.system(size: 10, weight: .bold).monospacedDigit())
-                        .foregroundStyle(YardTheme.paper2)
+                        .foregroundStyle(YardTheme.stageInk)
                     let lx = min(w - padR - 44, max(padL + 44, apex.screen.x))
                     ctx.draw(text, at: CGPoint(x: lx, y: max(padT + 8, apex.screen.y - 12)))
                 }
 
-                // Carry + roll along turf
                 if progress > 0.94 {
                     let carryP = point(xMeters: flight.carry, yMeters: 0)
                     let totalP = point(xMeters: flight.total, yMeters: 0)
@@ -645,35 +619,35 @@ struct FlightCanvas: View {
                         rollLine.addLine(to: totalP)
                         ctx.stroke(
                             rollLine,
-                            with: .color(YardTheme.goldSoft),
+                            with: .color(YardTheme.stageGold),
                             style: StrokeStyle(lineWidth: 2.2, dash: [3, 3])
                         )
                         ctx.fill(
                             Path(ellipseIn: CGRect(x: totalP.x - 3.5, y: totalP.y - 3.5, width: 7, height: 7)),
-                            with: .color(YardTheme.goldSoft)
+                            with: .color(YardTheme.stageGold)
                         )
                     }
                     ctx.fill(
                         Path(ellipseIn: CGRect(x: carryP.x - 4, y: carryP.y - 4, width: 8, height: 8)),
-                        with: .color(YardTheme.paper2)
+                        with: .color(YardTheme.stageInk)
                     )
-                    let carryLbl = Text("Carry \(Units.format(flight.carry, unit: unit))")
+                    let carryLbl = Text("\(l10n.carryWord) \(Units.format(flight.carry, unit: unit))")
                         .font(.system(size: 10, weight: .bold).monospacedDigit())
-                        .foregroundStyle(YardTheme.paper2)
+                        .foregroundStyle(YardTheme.stageInk)
                     let labelRight = carryP.x < w - padR - 86
                     let carryLblX = labelRight ? carryP.x + 44 : carryP.x - 44
                     ctx.draw(carryLbl, at: CGPoint(x: carryLblX, y: carryP.y - 12))
                 } else {
                     ctx.fill(
                         Path(ellipseIn: CGRect(x: lastP.x - 4, y: lastP.y - 4, width: 8, height: 8)),
-                        with: .color(YardTheme.paper2)
+                        with: .color(YardTheme.stageInk)
                     )
                 }
             }
         }
     }
 
-    // MARK: - 3. Top-Down Yardage-Book Map ("Mapa")
+    // MARK: - 3. Top-Down Yardage-Book Map ("Mapa" / "Map")
 
     private var topDownMapCanvas: some View {
         TimelineView(.animation(minimumInterval: 1 / 60, paused: progress >= 1)) { _ in
@@ -717,7 +691,6 @@ struct FlightCanvas: View {
                     )
                 }
 
-                // Fairway corridor band
                 let fairwayHalfW = course.id == "chip" ? 12.0 : 20.0
                 let fwLeft = mapPoint(dist: maxMetersDist, lateral: -fairwayHalfW)
                 let fwRight = mapPoint(dist: 0, lateral: fairwayHalfW)
@@ -729,40 +702,36 @@ struct FlightCanvas: View {
                 )
                 ctx.fill(
                     Path(roundedRect: fairwayRect, cornerRadius: 10),
-                    with: .color(YardTheme.green2.opacity(0.68))
+                    with: .color(Color(hex: "#1E4B35").opacity(0.75))
                 )
                 ctx.stroke(
                     Path(roundedRect: fairwayRect, cornerRadius: 10),
-                    with: .color(YardTheme.goldSoft.opacity(0.22)),
+                    with: .color(YardTheme.stageGold.opacity(0.24)),
                     lineWidth: 1
                 )
 
-                // Water hazard on map
                 if let water = course.water {
                     let top = mapPoint(dist: min(maxMetersDist, water.end), lateral: -maxLateralMeters * 0.9)
                     let bot = mapPoint(dist: water.start, lateral: maxLateralMeters * 0.9)
                     let rect = CGRect(x: top.x, y: top.y, width: bot.x - top.x, height: max(0, bot.y - top.y))
-                    ctx.fill(Path(roundedRect: rect, cornerRadius: 8), with: .color(Color(hex: "#1c628c").opacity(0.65)))
+                    ctx.fill(Path(roundedRect: rect, cornerRadius: 8), with: .color(Color(hex: "#1c628c").opacity(0.68)))
                 }
 
-                // Bunker on map
                 if let bunker = course.bunker {
                     let c = mapPoint(dist: bunker.distance, lateral: bunker.lateral)
                     let r = max(5, CGFloat(bunker.radius) * pxPerMeterX)
                     ctx.fill(Path(ellipseIn: CGRect(x: c.x - r, y: c.y - r * 0.7, width: r * 2, height: r * 1.4)), with: .color(Color(hex: "#d9c698").opacity(0.85)))
                 }
 
-                // Center target line
                 var centerLine = Path()
                 centerLine.move(to: mapPoint(dist: 0, lateral: 0))
                 centerLine.addLine(to: mapPoint(dist: maxMetersDist, lateral: 0))
                 ctx.stroke(
                     centerLine,
-                    with: .color(YardTheme.paper2.opacity(0.2)),
+                    with: .color(YardTheme.stageInk.opacity(0.22)),
                     style: StrokeStyle(lineWidth: 0.9, dash: [4, 4])
                 )
 
-                // Distance arcs / lines
                 let maxUnit = Units.length(maxMetersDist, unit: unit)
                 let stepUnit: Double = maxUnit <= 60 ? 10 : 50
                 var du = stepUnit
@@ -772,16 +741,15 @@ struct FlightCanvas: View {
                     var arc = Path()
                     arc.move(to: CGPoint(x: 18, y: y))
                     arc.addLine(to: CGPoint(x: w - 42, y: y))
-                    ctx.stroke(arc, with: .color(YardTheme.paper2.opacity(0.14)), lineWidth: 0.8)
+                    ctx.stroke(arc, with: .color(YardTheme.stageInk.opacity(0.15)), lineWidth: 0.8)
 
                     let lbl = Text("\(Int(du)) \(unit.short)")
                         .font(.system(size: 9.5, weight: .semibold).monospacedDigit())
-                        .foregroundStyle(YardTheme.goldSoft.opacity(0.82))
+                        .foregroundStyle(YardTheme.stageGold.opacity(0.86))
                     ctx.draw(lbl, at: CGPoint(x: w - 22, y: y))
                     du += stepUnit
                 }
 
-                // Target green(s)
                 let mapTargets: [(CourseTarget, Bool)] = activeTarget.map { [($0, true)] } ?? course.targets.map { ($0, false) }
                 for (target, isActive) in mapTargets {
                     let c = mapPoint(dist: target.distanceMeters, lateral: target.lateralMeters)
@@ -793,30 +761,27 @@ struct FlightCanvas: View {
                             let rr = max(3, CGFloat(ry * Catalog.yard) * pxPerMeterX)
                             ctx.stroke(
                                 Path(ellipseIn: CGRect(x: c.x - rr, y: c.y - rr, width: rr * 2, height: rr * 2)),
-                                with: .color(YardTheme.paper2.opacity(0.45)),
+                                with: .color(YardTheme.stageInk.opacity(0.45)),
                                 lineWidth: 0.8
                             )
                         }
                     }
-                    ctx.fill(Path(ellipseIn: CGRect(x: c.x - 2.5, y: c.y - 2.5, width: 5, height: 5)), with: .color(YardTheme.flag))
+                    ctx.fill(Path(ellipseIn: CGRect(x: c.x - 2.5, y: c.y - 2.5, width: 5, height: 5)), with: .color(YardTheme.stageFlag))
                 }
 
-                // Previous session shots (dispersion dots)
                 let recentShots = Array(history.prefix(20))
                 for shot in recentShots {
                     if shot.id == record?.id { continue }
                     let p = mapPoint(dist: shot.carry, lateral: shot.sideKnown ? shot.side : 0)
                     ctx.fill(
                         Path(ellipseIn: CGRect(x: p.x - 3, y: p.y - 3, width: 6, height: 6)),
-                        with: .color(YardTheme.goldSoft.opacity(shot.sideKnown ? 0.58 : 0.30))
+                        with: .color(YardTheme.stageGold.opacity(shot.sideKnown ? 0.65 : 0.34))
                     )
                 }
 
-                // Tee dot
                 let teePt = mapPoint(dist: 0, lateral: 0)
-                ctx.fill(Path(ellipseIn: CGRect(x: teePt.x - 3.5, y: teePt.y - 3.5, width: 7, height: 7)), with: .color(YardTheme.paper2))
+                ctx.fill(Path(ellipseIn: CGRect(x: teePt.x - 3.5, y: teePt.y - 3.5, width: 7, height: 7)), with: .color(YardTheme.stageInk))
 
-                // Current flight top-down path
                 if let flight, flight.points.count >= 2 {
                     let visibleCount = max(2, Int(Double(flight.points.count) * progress))
                     let slice = Array(flight.points.prefix(visibleCount))
@@ -831,7 +796,7 @@ struct FlightCanvas: View {
                     }
                     ctx.stroke(
                         path,
-                        with: .color(YardTheme.paper2),
+                        with: .color(YardTheme.stageInk),
                         style: StrokeStyle(lineWidth: 2.2, lineCap: .round, lineJoin: .round)
                     )
 
@@ -842,30 +807,20 @@ struct FlightCanvas: View {
                             var rollP = Path()
                             rollP.move(to: carryP)
                             rollP.addLine(to: totalP)
-                            ctx.stroke(rollP, with: .color(YardTheme.goldSoft), style: StrokeStyle(lineWidth: 1.8, dash: [3, 3]))
-                            ctx.fill(Path(ellipseIn: CGRect(x: totalP.x - 3, y: totalP.y - 3, width: 6, height: 6)), with: .color(YardTheme.goldSoft))
+                            ctx.stroke(rollP, with: .color(YardTheme.stageGold), style: StrokeStyle(lineWidth: 1.8, dash: [3, 3]))
+                            ctx.fill(Path(ellipseIn: CGRect(x: totalP.x - 3, y: totalP.y - 3, width: 6, height: 6)), with: .color(YardTheme.stageGold))
                         }
-                        ctx.fill(Path(ellipseIn: CGRect(x: carryP.x - 4.5, y: carryP.y - 4.5, width: 9, height: 9)), with: .color(YardTheme.flag))
-                        ctx.stroke(Path(ellipseIn: CGRect(x: carryP.x - 4.5, y: carryP.y - 4.5, width: 9, height: 9)), with: .color(YardTheme.paper2), lineWidth: 1.4)
+                        ctx.fill(Path(ellipseIn: CGRect(x: carryP.x - 4.5, y: carryP.y - 4.5, width: 9, height: 9)), with: .color(YardTheme.stageFlag))
+                        ctx.stroke(Path(ellipseIn: CGRect(x: carryP.x - 4.5, y: carryP.y - 4.5, width: 9, height: 9)), with: .color(YardTheme.stageInk), lineWidth: 1.4)
                     } else {
-                        ctx.fill(Path(ellipseIn: CGRect(x: lastP.x - 4, y: lastP.y - 4, width: 8, height: 8)), with: .color(YardTheme.paper2))
+                        ctx.fill(Path(ellipseIn: CGRect(x: lastP.x - 4, y: lastP.y - 4, width: 8, height: 8)), with: .color(YardTheme.stageInk))
                     }
                 }
 
-                // Bottom-left caption
-                let countText = recentShots.count == 1 ? "1 golpe" : "\(recentShots.count) golpes"
-                let note: String = {
-                    if let rec = record {
-                        if rec.sideKnown {
-                            return "Desvío: \(ShotQuality.sideText(rec, unit: unit)) · \(countText)"
-                        }
-                        return "Desvío lateral no medido · \(countText)"
-                    }
-                    return "Vista superior del hoyo y dispersión"
-                }()
+                let note = l10n.mapCaption(record: record, unit: unit, plottedCount: recentShots.count)
                 let caption = Text(note)
                     .font(.system(size: 10, weight: .medium).monospacedDigit())
-                    .foregroundStyle(YardTheme.paper2.opacity(0.8))
+                    .foregroundStyle(YardTheme.stageInk.opacity(0.84))
                 ctx.draw(caption, at: CGPoint(x: 14, y: h - 11), anchor: .leading)
             }
         }
