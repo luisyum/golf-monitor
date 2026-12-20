@@ -1,6 +1,6 @@
 import Foundation
 
-enum DistanceUnit: String, Codable, CaseIterable, Identifiable {
+enum DistanceUnit: String, Codable, CaseIterable, Identifiable, Sendable {
     case yards = "yd"
     case meters = "m"
 

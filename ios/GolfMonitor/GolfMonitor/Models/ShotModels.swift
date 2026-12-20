@@ -1,12 +1,58 @@
 import Foundation
 
-enum ShotSource: String, Codable {
+enum ShotSource: String, Codable, Sendable {
     case prueba
     case video
     case camara
+
+    var badge: String {
+        switch self {
+        case .prueba: return "Prueba"
+        case .video: return "Video"
+        case .camara: return "Cámara"
+        }
+    }
 }
 
-enum TrackingMode: String, Codable, CaseIterable, Identifiable {
+enum CameraFacing: String, Codable, CaseIterable, Identifiable, Sendable {
+    case back
+    case front
+
+    var id: String { rawValue }
+
+    var label: String {
+        switch self {
+        case .back: return "Trasera"
+        case .front: return "Frontal"
+        }
+    }
+}
+
+enum StageViewMode: String, Codable, CaseIterable, Identifiable, Sendable {
+    case field
+    case profile
+    case map
+
+    var id: String { rawValue }
+
+    var label: String {
+        switch self {
+        case .field: return "Campo"
+        case .profile: return "Perfil"
+        case .map: return "Mapa"
+        }
+    }
+
+    var tag: String {
+        switch self {
+        case .field: return "Desde atrás"
+        case .profile: return "Perfil de vuelo"
+        case .map: return "Vista aérea"
+        }
+    }
+}
+
+enum TrackingMode: String, Codable, CaseIterable, Identifiable, Sendable {
     case ball
     case noball
 
@@ -20,7 +66,7 @@ enum TrackingMode: String, Codable, CaseIterable, Identifiable {
     }
 }
 
-enum HittingEnvironment: String, Codable, CaseIterable, Identifiable {
+enum HittingEnvironment: String, Codable, CaseIterable, Identifiable, Sendable {
     case range
     case net
     case indoor
@@ -35,6 +81,14 @@ enum HittingEnvironment: String, Codable, CaseIterable, Identifiable {
         }
     }
 
+    var shortLabel: String {
+        switch self {
+        case .range: return "Aire libre"
+        case .net: return "Red"
+        case .indoor: return "Interior"
+        }
+    }
+
     var note: String {
         switch self {
         case .range: return "Al aire libre se puede seguir la bola si el modo es Con bola."
@@ -44,7 +98,7 @@ enum HittingEnvironment: String, Codable, CaseIterable, Identifiable {
     }
 }
 
-struct Player: Identifiable, Codable, Equatable {
+struct Player: Identifiable, Codable, Equatable, Sendable {
     var id: UUID
     var name: String
     var shots: Int
@@ -60,13 +114,15 @@ struct Player: Identifiable, Codable, Equatable {
     }
 }
 
-struct ShotRecord: Identifiable, Codable, Equatable {
+struct ShotRecord: Identifiable, Codable, Equatable, Sendable {
     var id: UUID
     var playerName: String
+    var clubId: String
     var clubName: String
     var clubMph: Double
     var ballMph: Double
     var launch: Double
+    var dirDeg: Double
     var carry: Double
     var total: Double
     var apex: Double
@@ -80,14 +136,17 @@ struct ShotRecord: Identifiable, Codable, Equatable {
     var launchEstimated: Bool
     var source: ShotSource
     var net: Bool
+    var timestamp: Date
 
     init(
         id: UUID = UUID(),
         playerName: String,
+        clubId: String? = nil,
         clubName: String,
         clubMph: Double,
         ballMph: Double,
         launch: Double,
+        dirDeg: Double = 0,
         carry: Double,
         total: Double,
         apex: Double,
@@ -100,14 +159,17 @@ struct ShotRecord: Identifiable, Codable, Equatable {
         ballEstimated: Bool,
         launchEstimated: Bool,
         source: ShotSource,
-        net: Bool
+        net: Bool,
+        timestamp: Date = Date()
     ) {
         self.id = id
         self.playerName = playerName
+        self.clubId = clubId ?? Catalog.club(named: clubName).id
         self.clubName = clubName
         self.clubMph = clubMph
         self.ballMph = ballMph
         self.launch = launch
+        self.dirDeg = dirDeg
         self.carry = carry
         self.total = total
         self.apex = apex
@@ -121,10 +183,49 @@ struct ShotRecord: Identifiable, Codable, Equatable {
         self.launchEstimated = launchEstimated
         self.source = source
         self.net = net
+        self.timestamp = timestamp
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id, playerName, clubId, clubName, clubMph, ballMph, launch, dirDeg
+        case carry, total, apex, time, side, sideKnown, tempo, points, gameId
+        case ballEstimated, launchEstimated, source, net, timestamp
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
+        playerName = try c.decode(String.self, forKey: .playerName)
+        clubName = try c.decode(String.self, forKey: .clubName)
+        clubId = try c.decodeIfPresent(String.self, forKey: .clubId) ?? Catalog.club(named: clubName).id
+        clubMph = try c.decode(Double.self, forKey: .clubMph)
+        ballMph = try c.decode(Double.self, forKey: .ballMph)
+        launch = try c.decode(Double.self, forKey: .launch)
+        carry = try c.decode(Double.self, forKey: .carry)
+        total = try c.decode(Double.self, forKey: .total)
+        apex = try c.decode(Double.self, forKey: .apex)
+        time = try c.decode(Double.self, forKey: .time)
+        side = try c.decode(Double.self, forKey: .side)
+        sideKnown = try c.decode(Bool.self, forKey: .sideKnown)
+        if let decodedDir = try c.decodeIfPresent(Double.self, forKey: .dirDeg) {
+            dirDeg = decodedDir
+        } else if sideKnown && total > 0.4 {
+            dirDeg = atan2(side, total) * 180 / .pi
+        } else {
+            dirDeg = 0
+        }
+        tempo = try c.decodeIfPresent(Double.self, forKey: .tempo)
+        points = try c.decodeIfPresent(Int.self, forKey: .points)
+        gameId = try c.decode(String.self, forKey: .gameId)
+        ballEstimated = try c.decode(Bool.self, forKey: .ballEstimated)
+        launchEstimated = try c.decode(Bool.self, forKey: .launchEstimated)
+        source = try c.decode(ShotSource.self, forKey: .source)
+        net = try c.decode(Bool.self, forKey: .net)
+        timestamp = try c.decodeIfPresent(Date.self, forKey: .timestamp) ?? Date()
     }
 }
 
-struct IncomingShot {
+struct IncomingShot: Sendable {
     var clubMph: Double
     var ballMph: Double?
     var launch: Double?
@@ -139,7 +240,7 @@ enum ShotQuality {
         let sim = "Carry, total, altura y tiempo son una simulación, no un radar."
         let whereNet = record.net ? "Con red solo se lee el inicio del vuelo. " : ""
         if record.source == .prueba {
-            return "Prueba manual: la velocidad de la bola sale del factor del palo. " + sim
+            return "Prueba manual (simulación): la velocidad de la bola sale del factor del palo. " + sim
         }
         let via = record.source == .video ? "el video" : "la cámara"
         if record.ballEstimated && record.launchEstimated {

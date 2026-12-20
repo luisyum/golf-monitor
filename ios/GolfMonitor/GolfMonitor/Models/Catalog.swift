@@ -1,20 +1,35 @@
 import Foundation
 
-struct Club: Identifiable, Equatable, Hashable {
+struct Club: Identifiable, Equatable, Hashable, Sendable {
     let id: String
     let name: String
     let smash: Double
     let launch: Double
     let spin: Double
     let loft: Double
+
+    var loftText: String {
+        loft.truncatingRemainder(dividingBy: 1) == 0 ? "\(Int(loft))°" : String(format: "%.1f°", loft)
+    }
 }
 
-struct CourseTarget: Equatable, Hashable {
+struct CourseTarget: Equatable, Hashable, Sendable {
     var distanceMeters: Double
     var lateralMeters: Double
 }
 
-struct Course: Identifiable, Equatable {
+struct CourseBunker: Equatable, Hashable, Sendable {
+    let distance: Double
+    let lateral: Double
+    let radius: Double
+}
+
+struct CourseWater: Equatable, Hashable, Sendable {
+    let start: Double
+    let end: Double
+}
+
+struct Course: Identifiable, Equatable, Hashable, Sendable {
     let id: String
     let name: String
     let detail: String
@@ -24,19 +39,17 @@ struct Course: Identifiable, Equatable {
     let grassB: String
     let targets: [CourseTarget]
     let trees: Bool
-    let bunker: (distance: Double, lateral: Double, radius: Double)?
-    let water: (start: Double, end: Double)?
+    let bunker: CourseBunker?
+    let water: CourseWater?
     let night: Bool
-
-    static func == (lhs: Course, rhs: Course) -> Bool {
-        lhs.id == rhs.id
-    }
 }
 
-struct GameMode: Identifiable, Equatable, Hashable {
+struct GameMode: Identifiable, Equatable, Hashable, Sendable {
     let id: String
     let name: String
     let detail: String
+    let symbol: String
+    let scoringTag: String
 }
 
 enum Catalog {
@@ -78,7 +91,7 @@ enum Catalog {
             grassB: "#44994b",
             targets: yards([(10, -2), (20, 3), (30, -1)]),
             trees: true,
-            bunker: (16, -6, 4),
+            bunker: CourseBunker(distance: 16, lateral: -6, radius: 4),
             water: nil,
             night: false
         ),
@@ -93,7 +106,7 @@ enum Catalog {
             targets: [CourseTarget(distanceMeters: 140 * yard, lateralMeters: 0)],
             trees: true,
             bunker: nil,
-            water: (60, 170),
+            water: CourseWater(start: 60, end: 170),
             night: false
         ),
         Course(
@@ -113,16 +126,56 @@ enum Catalog {
     ]
 
     static let games: [GameMode] = [
-        GameMode(id: "free", name: "Práctica libre", detail: "Mira los números de cada golpe. No suma puntos."),
-        GameMode(id: "pin", name: "Más cerca del hoyo", detail: "La bandera cambia de lugar. 10 puntos a menos de 2 yd, 5 a menos de 5 yd y 2 a menos de 10 yd."),
-        GameMode(id: "target", name: "Diana de distancia", detail: "Anillos en un green: 25, 15, 10 o 5 puntos según la distancia al centro."),
-        GameMode(id: "ladder", name: "Escalera de chipping", detail: "10, 20 y 30 yardas, en ese orden. Avanza si la bola queda a menos de 3 yardas."),
-        GameMode(id: "speed", name: "Reto de velocidad", detail: "Sin bola. Gana el swing más rápido. Sirve en la casa."),
-        GameMode(id: "tempo", name: "Ritmo 3:1", detail: "La subida debería durar cerca de tres veces la bajada. Se mide con la cámara o con un video.")
+        GameMode(
+            id: "free",
+            name: "Práctica libre",
+            detail: "Mira los números de cada golpe. No suma puntos.",
+            symbol: "scope",
+            scoringTag: "Sin marcador"
+        ),
+        GameMode(
+            id: "pin",
+            name: "Más cerca del hoyo",
+            detail: "La bandera cambia de lugar. 10 puntos a menos de 2 yd, 5 a menos de 5 yd y 2 a menos de 10 yd.",
+            symbol: "flag.fill",
+            scoringTag: "10 · 5 · 2 pts"
+        ),
+        GameMode(
+            id: "target",
+            name: "Diana de distancia",
+            detail: "Anillos en un green: 25, 15, 10 o 5 puntos según la distancia al centro.",
+            symbol: "target",
+            scoringTag: "25 · 15 · 10 · 5 pts"
+        ),
+        GameMode(
+            id: "ladder",
+            name: "Escalera de chipping",
+            detail: "10, 20 y 30 yardas, en ese orden. Avanza si la bola queda a menos de 3 yardas.",
+            symbol: "figure.golf",
+            scoringTag: "10 → 20 → 30 yd"
+        ),
+        GameMode(
+            id: "speed",
+            name: "Reto de velocidad",
+            detail: "Sin bola. Gana el swing más rápido. Sirve en la casa.",
+            symbol: "speedometer",
+            scoringTag: "mph / 10"
+        ),
+        GameMode(
+            id: "tempo",
+            name: "Ritmo 3:1",
+            detail: "La subida debería durar cerca de tres veces la bajada. Se mide con la cámara o con un video.",
+            symbol: "metronome",
+            scoringTag: "Solo cámara / video"
+        )
     ]
 
     static func club(id: String) -> Club {
         clubs.first { $0.id == id } ?? clubs[3]
+    }
+
+    static func club(named name: String) -> Club {
+        clubs.first { $0.name == name } ?? clubs[3]
     }
 
     static func course(id: String) -> Course {

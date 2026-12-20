@@ -1,6 +1,6 @@
 import Foundation
 
-struct ScoreResult: Equatable {
+struct ScoreResult: Equatable, Sendable {
     var points: Int
     var message: String
     var nextLadder: Int?

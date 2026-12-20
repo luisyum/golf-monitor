@@ -1,12 +1,12 @@
 import Foundation
 
-struct FlightPoint: Equatable {
+struct FlightPoint: Equatable, Sendable {
     var x: Double
     var y: Double
     var z: Double
 }
 
-struct FlightResult: Equatable {
+struct FlightResult: Equatable, Sendable {
     var points: [FlightPoint]
     var carry: Double
     var total: Double
@@ -80,6 +80,13 @@ enum Ballistics {
             landX: carry,
             landZ: z
         )
+    }
+
+    static func simulate(record: ShotRecord) -> FlightResult {
+        let club = Catalog.club(id: record.clubId)
+        let spinValue = spin(for: club, launch: record.launch)
+        let dir = record.sideKnown ? record.dirDeg : 0
+        return simulate(ballMph: record.ballMph, launchDeg: record.launch, spin: spinValue, dirDeg: dir)
     }
 
     static func spin(for club: Club, launch: Double) -> Double {

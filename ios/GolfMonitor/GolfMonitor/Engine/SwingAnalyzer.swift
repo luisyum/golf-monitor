@@ -1,19 +1,20 @@
 import Foundation
 
-struct MotionFrame: Equatable {
+struct MotionPoint: Equatable, Sendable {
+    var x: Int
+    var y: Int
+}
+
+struct MotionFrame: Equatable, Sendable {
     var time: Double
     var energy: Double
     var cx: Double
     var cy: Double
     var top: Int
-    var bright: [(x: Int, y: Int)]
-
-    static func == (lhs: MotionFrame, rhs: MotionFrame) -> Bool {
-        lhs.time == rhs.time && lhs.energy == rhs.energy && lhs.cx == rhs.cx && lhs.cy == rhs.cy && lhs.top == rhs.top
-    }
+    var bright: [MotionPoint]
 }
 
-struct SwingReading: Equatable {
+struct SwingReading: Equatable, Sendable {
     var clubMph: Double
     var ballMph: Double?
     var launch: Double?
@@ -22,7 +23,7 @@ struct SwingReading: Equatable {
     var launchEstimated: Bool
 }
 
-enum SwingDecision: Equatable {
+enum SwingDecision: Equatable, Sendable {
     case none
     case discarded(String)
     case shot(SwingReading)
@@ -31,7 +32,9 @@ enum SwingDecision: Equatable {
 enum SwingAnalyzer {
     static let width = 160
     static let height = 120
-    static let maxFrames = 240
+    /// Retention window in seconds; supports up to 240 fps without truncating backswing.
+    static let retentionSeconds = 3.2
+    static let maxFrames = 960
 
     static func grayscale(fromRGBA data: [UInt8], width: Int, height: Int) -> [UInt8] {
         var gray = [UInt8](repeating: 0, count: width * height)
@@ -41,6 +44,33 @@ enum SwingAnalyzer {
             let g = Int(data[j + 1])
             let b = Int(data[j + 2])
             gray[i] = UInt8((r * 3 + g * 6 + b) / 10)
+        }
+        return gray
+    }
+
+    /// Downsamples a 32BGRA buffer straight into a 160×120 luminance plane without an intermediate RGBA allocation.
+    static func grayscale(
+        fromBGRA ptr: UnsafePointer<UInt8>,
+        sourceWidth: Int,
+        sourceHeight: Int,
+        bytesPerRow: Int
+    ) -> [UInt8] {
+        guard sourceWidth > 0, sourceHeight > 0 else {
+            return [UInt8](repeating: 0, count: width * height)
+        }
+        var gray = [UInt8](repeating: 0, count: width * height)
+        for y in 0..<height {
+            let sy = y * sourceHeight / height
+            let rowOffset = sy * bytesPerRow
+            let dstRow = y * width
+            for x in 0..<width {
+                let sx = x * sourceWidth / width
+                let src = rowOffset + sx * 4
+                let b = Int(ptr[src])
+                let g = Int(ptr[src + 1])
+                let r = Int(ptr[src + 2])
+                gray[dstRow + x] = UInt8((r * 3 + g * 6 + b) / 10)
+            }
         }
         return gray
     }
@@ -55,10 +85,11 @@ enum SwingAnalyzer {
         var sx = 0
         var sy = 0
         var minY = height
-        var bright: [(Int, Int)] = []
+        var bright: [MotionPoint] = []
         for y in 0..<height {
+            let row = y * width
             for x in 0..<width {
-                let i = y * width + x
+                let i = row + x
                 let diff = abs(Int(current[i]) - Int(previous[i]))
                 if diff > threshold {
                     n += 1
@@ -66,7 +97,7 @@ enum SwingAnalyzer {
                     sy += y
                     if y < minY { minY = y }
                     if current[i] > 215 && bright.count < 80 {
-                        bright.append((x, y))
+                        bright.append(MotionPoint(x: x, y: y))
                     }
                 }
             }
@@ -82,6 +113,16 @@ enum SwingAnalyzer {
         )
     }
 
+    static func prune(_ frames: inout [MotionFrame], now: Double) {
+        let cutoff = now - retentionSeconds
+        if let firstKept = frames.firstIndex(where: { $0.time >= cutoff }), firstKept > 0 {
+            frames.removeFirst(firstKept)
+        }
+        if frames.count > maxFrames {
+            frames.removeFirst(frames.count - maxFrames)
+        }
+    }
+
     static func detect(
         frames: [MotionFrame],
         now: Double,
@@ -90,7 +131,7 @@ enum SwingAnalyzer {
         netMode: Bool,
         smash: Double
     ) -> SwingDecision {
-        let recent = frames.filter { now - $0.time < 2.5 }
+        let recent = frames.filter { now - $0.time < 2.5 && $0.time <= now + 0.05 }
         if recent.count < 8 { return .none }
         guard let peak = recent.max(by: { $0.energy < $1.energy }) else { return .none }
         let last = recent[recent.count - 1]
@@ -111,6 +152,7 @@ enum SwingAnalyzer {
             for i in 1..<window.count {
                 let a = window[i - 1]
                 let b = window[i]
+                guard b.time > a.time else { continue }
                 let dt = max(1.0 / 240.0, b.time - a.time)
                 pixelSpeed = max(pixelSpeed, hypot(b.cx - a.cx, b.cy - a.cy) / dt)
             }
@@ -148,7 +190,7 @@ enum SwingAnalyzer {
         if let ball = ballMph, ball < clubMph * 1.05 {
             clubMph = ball / smash
         }
-        if !(clubMph > 15 && clubMph < 150) {
+        if !(clubMph > 15 && clubMph < 150) || !clubMph.isFinite {
             return .discarded("Lectura descartada: no se ve una velocidad de palo creíble. Ajusta la distancia de la cámara o la sensibilidad.")
         }
 
