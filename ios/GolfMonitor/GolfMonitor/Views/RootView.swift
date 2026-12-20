@@ -1,73 +1,142 @@
 import SwiftUI
 
 enum AppTab: Hashable {
-    case medir, juegos, campos, turnos, ayuda
+    case measure
+    case session
+    case games
+    case courses
+    case players
 }
 
 struct RootView: View {
-    @EnvironmentObject private var store: SessionStore
-    @State private var tab: AppTab = .medir
+    @EnvironmentObject var store: SessionStore
+    @EnvironmentObject var camera: CameraSession
+
+    @State private var tab: AppTab = .measure
+    @State private var showHelp = false
 
     var body: some View {
-        TabView(selection: $tab) {
-            MeasureView()
-                .safeAreaInset(edge: .top, spacing: 0) { header }
-                .tabItem { Label("Medir", systemImage: "camera.viewfinder") }
-                .tag(AppTab.medir)
-            GamesView { tab = .medir }
-                .safeAreaInset(edge: .top, spacing: 0) { header }
-                .tabItem { Label("Juegos", systemImage: "flag") }
-                .tag(AppTab.juegos)
-            CoursesView { tab = .medir }
-                .safeAreaInset(edge: .top, spacing: 0) { header }
-                .tabItem { Label("Campos", systemImage: "map") }
-                .tag(AppTab.campos)
-            PlayersView()
-                .safeAreaInset(edge: .top, spacing: 0) { header }
-                .tabItem { Label("Turnos", systemImage: "person.2") }
-                .tag(AppTab.turnos)
-            HelpView()
-                .safeAreaInset(edge: .top, spacing: 0) { header }
-                .tabItem { Label("Ayuda", systemImage: "questionmark.circle") }
-                .tag(AppTab.ayuda)
+        VStack(spacing: 0) {
+            masthead
+            TabView(selection: $tab) {
+                MeasureView()
+                    .tabItem { Label("Medir", systemImage: "scope") }
+                    .tag(AppTab.measure)
+
+                SessionView(onInspectOnStage: { tab = .measure })
+                    .tabItem { Label("Sesión", systemImage: "chart.xyaxis.line") }
+                    .tag(AppTab.session)
+
+                GamesView(onStartMeasuring: { tab = .measure })
+                    .tabItem { Label("Juegos", systemImage: "flag.fill") }
+                    .tag(AppTab.games)
+
+                CoursesView(onSelectAndMeasure: { tab = .measure })
+                    .tabItem { Label("Campos", systemImage: "map") }
+                    .tag(AppTab.courses)
+
+                PlayersView()
+                    .tabItem { Label("Turnos", systemImage: "person.2.fill") }
+                    .tag(AppTab.players)
+            }
+            .tint(YardTheme.green)
+            .environment(\.colorScheme, .light)
         }
-        .tint(YardTheme.green)
-        .toolbarBackground(YardTheme.paper2, for: .tabBar)
-        .toolbarBackground(.visible, for: .tabBar)
         .background(YardTheme.paper.ignoresSafeArea())
+        .sheet(isPresented: $showHelp) {
+            HelpView()
+                .presentationDragIndicator(.visible)
+        }
+        .onChange(of: tab) { _, _ in
+            Haptics.selection()
+        }
+        .onAppear {
+            camera.bind(store: store)
+            configureTabBarAppearance()
+        }
     }
 
-    private var header: some View {
-        HStack(alignment: .bottom) {
+    private var masthead: some View {
+        HStack(alignment: .center, spacing: 10) {
             VStack(alignment: .leading, spacing: 2) {
-                Text("Práctica")
-                    .font(.system(size: 11, weight: .semibold))
-                    .tracking(1.6)
-                    .textCase(.uppercase)
-                    .foregroundStyle(YardTheme.goldSoft)
                 Text("Golf Monitor")
-                    .font(.system(size: 28, weight: .semibold, design: .serif))
+                    .font(.system(size: 21, weight: .semibold, design: .serif))
                     .foregroundStyle(YardTheme.paper2)
+                HStack(spacing: 5) {
+                    Text(store.game.name)
+                    Text("·")
+                        .foregroundStyle(YardTheme.goldSoft)
+                    Text(store.club.id)
+                        .fontWeight(.semibold)
+                    if store.players.count > 1 {
+                        Text("·")
+                            .foregroundStyle(YardTheme.goldSoft)
+                        Text(store.currentPlayer.name)
+                            .lineLimit(1)
+                    }
+                }
+                .font(.system(size: 11.5).monospacedDigit())
+                .foregroundStyle(YardTheme.goldSoft)
             }
-            Spacer()
-            VStack(alignment: .trailing, spacing: 2) {
-                Text("Turno")
-                    .font(.system(size: 11, weight: .semibold))
-                    .tracking(1.4)
-                    .textCase(.uppercase)
-                    .foregroundStyle(YardTheme.goldSoft)
-                Text(store.currentPlayer.name)
-                    .font(.system(size: 16, weight: .semibold))
+
+            Spacer(minLength: 4)
+
+            // Quick yd / m unit toggle
+            HStack(spacing: 2) {
+                ForEach(DistanceUnit.allCases) { unit in
+                    let active = store.unit == unit
+                    Button {
+                        store.setUnit(unit)
+                    } label: {
+                        Text(unit.short)
+                            .font(.system(size: 11.5, weight: .bold).monospacedDigit())
+                            .frame(minWidth: 28, minHeight: 26)
+                            .foregroundStyle(active ? YardTheme.green : YardTheme.paper2.opacity(0.84))
+                            .background(active ? YardTheme.paper2 : Color.clear)
+                            .clipShape(RoundedRectangle(cornerRadius: 2.5, style: .continuous))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(unit.label)
+                }
+            }
+            .padding(2)
+            .background(YardTheme.stage.opacity(0.55))
+            .clipShape(RoundedRectangle(cornerRadius: 3.5, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 3.5, style: .continuous)
+                    .stroke(YardTheme.goldSoft.opacity(0.35), lineWidth: 0.9)
+            )
+
+            // Help sheet trigger
+            Button {
+                Haptics.lightTap()
+                showHelp = true
+            } label: {
+                Image(systemName: "questionmark.circle")
+                    .font(.system(size: 18, weight: .medium))
                     .foregroundStyle(YardTheme.paper2)
-                    .lineLimit(1)
+                    .frame(width: 32, height: 32)
             }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Ayuda")
         }
         .padding(.horizontal, 16)
-        .padding(.top, 8)
+        .padding(.top, 6)
         .padding(.bottom, 10)
         .background(YardTheme.green.ignoresSafeArea(edges: .top))
         .overlay(alignment: .bottom) {
-            Rectangle().fill(YardTheme.gold).frame(height: 3)
+            Rectangle()
+                .fill(YardTheme.gold.opacity(0.55))
+                .frame(height: 1)
         }
+    }
+
+    private func configureTabBarAppearance() {
+        let appearance = UITabBarAppearance()
+        appearance.configureWithOpaqueBackground()
+        appearance.backgroundColor = UIColor(YardTheme.paper2)
+        appearance.shadowColor = UIColor(YardTheme.line)
+        UITabBar.appearance().standardAppearance = appearance
+        UITabBar.appearance().scrollEdgeAppearance = appearance
     }
 }

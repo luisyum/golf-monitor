@@ -51,4 +51,41 @@ final class BallisticsTests: XCTestCase {
         XCTAssertEqual(flight.total, 130.16658828306208, accuracy: 0.0001)
         XCTAssertEqual(flight.time, 4.97, accuracy: 0.0001)
     }
+
+    func testSimulateFromShotRecordReconstructsFlight() {
+        let record = ShotRecord(
+            playerName: "Jugador 1",
+            clubId: "7i",
+            clubName: "Hierro 7",
+            clubMph: 80,
+            ballMph: 106.4,
+            launch: 16,
+            dirDeg: 8,
+            carry: 126.15,
+            total: 126.5,
+            apex: 18.48,
+            time: 4.9,
+            side: 17.78,
+            sideKnown: true,
+            tempo: nil,
+            points: nil,
+            gameId: "free",
+            ballEstimated: true,
+            launchEstimated: false,
+            source: .prueba,
+            net: false
+        )
+        let flight = Ballistics.simulate(record: record)
+        XCTAssertEqual(flight.carry, 126.14573924476404, accuracy: 0.001)
+        XCTAssertEqual(flight.side, 17.778693097089082, accuracy: 0.001)
+        XCTAssertGreaterThanOrEqual(flight.points.count, 10)
+    }
+
+    func testZeroVelocityDoesNotProduceNaN() {
+        let flight = Ballistics.simulate(ballMph: 0, launchDeg: 15, spin: 5000, dirDeg: 0)
+        XCTAssertEqual(flight.carry, 0)
+        XCTAssertEqual(flight.total, 0)
+        XCTAssertTrue(flight.apex.isFinite)
+        XCTAssertGreaterThanOrEqual(flight.points.count, 2)
+    }
 }
