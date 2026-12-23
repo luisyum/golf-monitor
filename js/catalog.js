@@ -1,4 +1,4 @@
-// Datos fijos: palos, campos, juegos y nombres de vistas.
+// Datos fijos: palos, campos y juegos. Los nombres en inglés están en i18n.js.
 import { YD } from './units.js';
 
 const yards = (list) => list.map(([d, z]) => [d * YD, z]);
@@ -30,7 +30,6 @@ export const GAMES = [
   { id: 'tempo', n: 'Ritmo 3:1', d: 'La subida debería durar cerca de tres veces la bajada. Se mide con la cámara o con un video.' }
 ];
 
-export const VIEW_NAMES = { field: 'Desde atrás', aerial: 'Desde arriba', screen: 'Pantalla', ar: 'Sobre la cámara' };
 export const DEFAULT_CLUB = '7i';
 
 const byId = (list, id) => list.find((item) => item.id === id);

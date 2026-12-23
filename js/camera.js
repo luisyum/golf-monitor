@@ -1,20 +1,24 @@
 // Cámara y video: abre y cierra la fuente, analiza los cuadros y avisa cuando hay un swing.
 import { SW, SH, MAX_FRAMES, STILL, toGray, motion, isRepeat } from './swing.js';
+import { fitCanvas } from './field2d.js';
 
 const ERRORS = {
-  NotAllowedError: 'Permiso de cámara denegado. Puedes subir un video o usar Golpear.',
-  NotFoundError: 'No hay una cámara usable. Sube un video o usa Golpear.',
-  NotReadableError: 'La cámara está ocupada por otra aplicación.',
-  OverconstrainedError: 'Esta cámara no aceptó el modo pedido. Prueba la otra.',
-  SecurityError: 'El navegador bloqueó la cámara. Hace falta HTTPS.',
-  AbortError: 'Se canceló la apertura de la cámara.'
+  NotAllowedError: 'camDenied',
+  NotFoundError: 'camMissing',
+  NotReadableError: 'camBusy',
+  OverconstrainedError: 'camMode',
+  SecurityError: 'camBlocked',
+  AbortError: 'camAborted'
 };
+const INK = 'rgba(247, 243, 234, ';
+const GOLD = 'rgba(215, 195, 154, ';
+const TRACE_SECONDS = 0.45;
 const release = (stream) => stream.getTracks().forEach((t) => t.stop());
 
-// ui: { vid, ov, camBox, camLbl, camBack, camFront }
-// threshold(): sensibilidad. read(frames, t): resultado de readSwing().
-// onSwing(lectura), onVideo(vid | null) y banner(texto) avisan a la app.
-export function createCamera({ ui, threshold, read, onSwing, onVideo, banner }) {
+// ui: { vid, ov, camBox }
+// threshold(): sensibilidad. read(frames, t): resultado de readSwing(). trackBall(): si se sigue la bola.
+// onSwing(lectura), onVideo(vid | null) y onChange() avisan a la app; say(clave, aviso) muestra un texto.
+export function createCamera({ ui, threshold, trackBall, read, onSwing, onVideo, onChange, say }) {
   const { vid, ov, camBox } = ui;
   const octx = ov.getContext('2d');
   const work = document.createElement('canvas');
@@ -36,6 +40,7 @@ export function createCamera({ ui, threshold, read, onSwing, onVideo, banner }) 
   let running = false;
   let loop = 0;
   let watchId = 0;
+  let meter = 0; // medidor de movimiento, suavizado
   const beat = { fresh: true, last: 0, gap: Infinity };
 
   function watchFrames() {
@@ -81,25 +86,25 @@ export function createCamera({ ui, threshold, read, onSwing, onVideo, banner }) 
     facing = '';
     hasPrev = false;
     frames = [];
+    meter = 0;
     cooldown = 0; // la cámara y cada video llevan relojes distintos
     camBox.classList.remove('show', 'mirror');
-    ui.camBack.setAttribute('aria-pressed', 'false');
-    ui.camFront.setAttribute('aria-pressed', 'false');
+    onChange();
   }
 
-  function open(label) {
-    ui.camLbl.textContent = label;
+  function open() {
     camBox.classList.add('show');
     camBox.classList.toggle('mirror', facing === 'user');
     sawShot = false;
     onVideo(vid);
+    onChange();
   }
 
   async function start(mode) {
     stop();
     const mine = session;
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.isSecureContext) {
-      banner('La cámara pide una conexión segura (HTTPS). Aquí puedes subir un video o usar Golpear.');
+      say('camInsecure', true);
       return;
     }
     try {
@@ -115,14 +120,12 @@ export function createCamera({ ui, threshold, read, onSwing, onVideo, banner }) 
     } catch (e) {
       if (mine !== session) return;
       stop();
-      banner(ERRORS[e && e.name] || 'No se pudo abrir la cámara. Sube un video o usa Golpear.');
+      say(ERRORS[e && e.name] || 'camFailed', true);
       return;
     }
     if (mine !== session) return;
-    ui.camBack.setAttribute('aria-pressed', String(mode === 'environment'));
-    ui.camFront.setAttribute('aria-pressed', String(mode === 'user'));
-    open(mode === 'user' ? 'Frontal · en vivo' : 'Trasera · en vivo');
-    banner('Cámara lista. Colócate y haz el swing.');
+    open();
+    say('camReady');
     run();
   }
 
@@ -130,24 +133,26 @@ export function createCamera({ ui, threshold, read, onSwing, onVideo, banner }) 
     stop();
     const mine = session;
     if (file.type && file.type.indexOf('video/') !== 0) {
-      banner('Ese archivo no es un video.');
+      say('videoWrong', true);
       return;
     }
     blobUrl = URL.createObjectURL(file);
     vid.src = blobUrl;
     vid.muted = true;
     vid.playbackRate = 1;
-    open('Video');
-    banner('Analizando el video…');
+    open();
+    say('videoAnalyzing');
     vid.onended = () => {
       pause();
-      if (!sawShot) banner('Video terminado. No se vio un swing claro. Prueba más luz, más cerca, o sube la sensibilidad.');
+      if (!sawShot) say('videoNoSwing', true);
     };
     try {
       await vid.play();
       if (mine === session) run();
     } catch (e) {
-      if (mine === session) banner('No se pudo reproducir ese video.');
+      if (mine !== session) return;
+      stop();
+      say('videoFailed', true);
     }
   }
 
@@ -159,34 +164,78 @@ export function createCamera({ ui, threshold, read, onSwing, onVideo, banner }) 
     toGray(wctx.getImageData(0, 0, SW, SH).data, gray);
   }
 
-  function drawOverlay(m) {
-    const w = ov.clientWidth, h = ov.clientHeight;
-    if (!w || !h) return;
-    const dpr = Math.min(devicePixelRatio || 1, 2);
-    const pw = Math.round(w * dpr), ph = Math.round(h * dpr);
-    if (ov.width !== pw || ov.height !== ph) { ov.width = pw; ov.height = ph; }
-    octx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    octx.clearRect(0, 0, w, h);
-    if (!m) return;
-    if (m.e) {
-      octx.fillStyle = '#f4efe4';
-      octx.beginPath();
-      octx.arc(m.cx * w / SW, m.cy * h / SH, 6, 0, Math.PI * 2);
-      octx.fill();
+  /* ---------- Guía óptica sobre la imagen ---------- */
+
+  function line(points, color, width, dash = []) {
+    octx.strokeStyle = color;
+    octx.lineWidth = width;
+    octx.setLineDash(dash);
+    octx.beginPath();
+    points.forEach(([x, y], i) => (i ? octx.lineTo(x, y) : octx.moveTo(x, y)));
+    octx.stroke();
+  }
+  function guide(w, h) {
+    const m = 12, arm = 18;
+    for (const [x, y, dx, dy] of [[m, m, 1, 1], [w - m, m, -1, 1], [m, h - m, 1, -1], [w - m, h - m, -1, -1]]) {
+      line([[x, y + arm * dy], [x, y], [x + arm * dx, y]], GOLD + '0.8)', 1.4);
     }
-    octx.fillStyle = '#163528';
-    octx.fillRect(0, h - 6, w, 6);
-    octx.fillStyle = m.e > 0.06 ? '#8f2d28' : '#d7c39a';
-    octx.fillRect(0, h - 6, Math.min(1, m.e * 6) * w, 6);
+    const ground = h * 0.78, mid = w / 2;
+    line([[m + 8, ground], [w - m - 8, ground]], INK + '0.5)', 1, [5, 5]);
+    line([[mid, h * 0.24], [mid, ground - 24]], INK + '0.3)', 1, [3, 4]);
+    octx.setLineDash([]);
+    octx.strokeStyle = GOLD + '0.95)';
+    octx.lineWidth = 1.5;
+    octx.beginPath();
+    octx.arc(mid, ground, trackBall() ? 15 : 22, 0, Math.PI * 2);
+    octx.stroke();
+    line([[mid - 5, ground], [mid + 5, ground]], GOLD + '1)', 1.2);
+    line([[mid, ground - 5], [mid, ground + 5]], GOLD + '1)', 1.2);
+  }
+  // Del cuadro analizado (SW x SH) a la pantalla, donde el video llena la caja y se recorta.
+  function placer(w, h) {
+    const vw = vid.videoWidth || w, vh = vid.videoHeight || h;
+    const k = Math.max(w / vw, h / vh);
+    return (f) => [w / 2 + (f.cx / SW - 0.5) * vw * k, h / 2 + (f.cy / SH - 0.5) * vh * k];
+  }
+  // Por dónde pasó el centro del movimiento en el último instante: así se ve el arco del swing.
+  function trace(w, h, now) {
+    const recent = frames.filter((f) => now - f.t < TRACE_SECONDS && f.e > 0.004);
+    const place = placer(w, h);
+    octx.lineCap = 'round';
+    for (let i = 1; i < recent.length; i++) {
+      const a = recent[i - 1], b = recent[i], k = i / recent.length;
+      line([place(a), place(b)], INK + (0.15 + 0.75 * k).toFixed(2) + ')', 1 + 4 * k);
+    }
+    const tip = recent[recent.length - 1];
+    if (!tip) return;
+    octx.fillStyle = '#c9463e';
+    octx.beginPath();
+    octx.arc(...place(tip), 5, 0, Math.PI * 2);
+    octx.fill();
+  }
+  function drawOverlay(m, now) {
+    const size = fitCanvas(ov, octx);
+    if (!size) return;
+    const { w, h } = size;
+    octx.clearRect(0, 0, w, h);
+    guide(w, h);
+    if (!m) return;
+    trace(w, h, now);
+    const level = Math.min(1, m.e * 6);
+    meter = Math.max(level, meter * 0.86);
+    octx.fillStyle = 'rgba(16, 36, 28, 0.8)';
+    octx.fillRect(0, h - 5, w, 5);
+    octx.fillStyle = m.e > 0.06 ? '#c9463e' : '#d7c39a';
+    octx.fillRect(0, h - 5, meter * w, 5);
   }
 
   // Mide el movimiento del cuadro actual, o null si es el primero.
-  function measure() {
+  function measure(now) {
     grab();
     const m = hasPrev ? motion(gray, prev, threshold()) : null;
     [gray, prev] = [prev, gray];
     hasPrev = true;
-    drawOverlay(m);
+    drawOverlay(m, now);
     return m;
   }
 
@@ -194,7 +243,7 @@ export function createCamera({ ui, threshold, read, onSwing, onVideo, banner }) 
     const t = stream ? performance.now() / 1000 : vid.currentTime;
     const repeated = hasPrev && isRepeat(beat, performance.now());
     beat.fresh = false;
-    const m = repeated ? STILL : measure();
+    const m = repeated ? STILL : measure(t);
     if (!m) return;
     frames.push({ t, e: m.e, cx: m.cx, cy: m.cy, top: m.top, bright: m.bright });
     if (frames.length > MAX_FRAMES) frames.shift();
@@ -204,7 +253,7 @@ export function createCamera({ ui, threshold, read, onSwing, onVideo, banner }) 
     if (!swing) return;
     if (!swing.ok) {
       cooldown = t + 1.2;
-      banner('Lectura descartada: no se ve una velocidad de palo creíble. Ajusta la distancia de la cámara o la sensibilidad.');
+      say('discarded', true);
       return;
     }
     cooldown = t + 2.2;
@@ -218,5 +267,11 @@ export function createCamera({ ui, threshold, read, onSwing, onVideo, banner }) 
     else if (camBox.classList.contains('show') && !vid.ended) run();
   });
 
-  return { start, useFile, stop, active: () => !!(stream || blobUrl) };
+  return {
+    start,
+    useFile,
+    stop,
+    active: () => !!(stream || blobUrl),
+    source: () => (blobUrl ? 'video' : facing)
+  };
 }

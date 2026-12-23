@@ -5,7 +5,8 @@ import { CLUBS, COURSES, findClub, findCourse, findGame } from '../js/catalog.js
 import { simulate, resolveShot, spinFor } from '../js/flight.js';
 import { makeTarget, scoreShot } from '../js/games.js';
 import { createStore, normPlayers, normTurn, normHist, cleanName } from '../js/storage.js';
-import { chart, esc, histRows, playerRows, qualityText, sideText, dirText } from '../js/markup.js';
+import { createL10n } from '../js/i18n.js';
+import { esc, histRows, playerRows, qualityText, sideText, dirText } from '../js/markup.js';
 
 const near = (a, b, eps = 1e-9) => assert.ok(Math.abs(a - b) <= eps, `${a} ≉ ${b}`);
 const yd = createUnits('yd');
@@ -78,13 +79,13 @@ test('juegos: puntos por distancia a la bandera y al centro', () => {
   for (const [off, pts] of pin) assert.equal(scoreAt('pin', 100, 100 + off).pts, pts, 'pin a ' + off);
   const rings = [[1.9, 25], [2.1, 15], [5.1, 10], [9.1, 5], [14.1, 0]];
   for (const [off, pts] of rings) assert.equal(scoreAt('target', 100, 100 - off).pts, pts, 'diana a ' + off);
-  assert.equal(scoreAt('pin', 100, 104).msg, 'A 4.0 yd del hoyo. +5.');
-  assert.equal(scoreAt('target', 100, 104).msg, 'A 4.0 yd del centro. +15.');
+  assert.equal(scoreAt('pin', 100, 104).msg, 'A 4.0 yd del hoyo. +5 pts.');
+  assert.equal(scoreAt('target', 100, 104).msg, 'A 4.0 yd del centro. +15 pts.');
 });
 
 test('juegos: el rodado y el desvío cuentan', () => {
   const shot = { land: [90 * YD, 3 * YD], roll: 10 * YD, side: 4 * YD };
-  assert.equal(scoreShot({ game: 'pin', target: [100 * YD, 0], ladder: 0 }, shot, {}, yd.F).msg, 'A 4.0 yd del hoyo. +5.');
+  assert.equal(scoreShot({ game: 'pin', target: [100 * YD, 0], ladder: 0 }, shot, {}, yd.F).msg, 'A 4.0 yd del hoyo. +5 pts.');
 });
 
 test('juegos: escalera', () => {
@@ -95,9 +96,9 @@ test('juegos: escalera', () => {
 
 test('juegos: velocidad, ritmo, libre y sin bandera', () => {
   const play = (game, m) => scoreShot({ game, target: null, ladder: 0 }, at(150), m, yd.F);
-  assert.deepEqual(play('speed', { clubMph: 87 }), { pts: 9, msg: 'Swing a 87 mph. +9.' });
+  assert.deepEqual(play('speed', { clubMph: 87 }), { pts: 9, msg: 'Swing a 87 mph. +9 pts.' });
   for (const [tempo, pts] of [[3, 10], [3.3, 6], [2.2, 3], [4.1, 0]]) assert.equal(play('tempo', { tempo }).pts, pts);
-  assert.match(play('tempo', { tempo: null }).msg, /no con Golpear/);
+  assert.match(play('tempo', { tempo: null }).msg, /no con el golpe de prueba/);
   assert.deepEqual(play('free', {}), { pts: 0, msg: 'Carry 150 yd. Total 150 yd.' });
   assert.equal(play('pin', {}).msg, 'No hay bandera. Elige el juego otra vez.');
 });
@@ -175,8 +176,18 @@ test('textos: escapan nombres y respetan la unidad', () => {
   const html = playerRows(players, 0, yd);
   assert.ok(html.includes('&lt;img src=x&gt;') && html.includes('100 yd') && !html.includes('data-del'));
   const [r] = normHist([{ pl: '<i>', carry: 100 }]);
-  assert.ok(histRows([r], createUnits('m')).includes('>100 m<'));
-  assert.ok(!histRows([r], yd).includes('<i>'));
+  assert.ok(histRows([{ r, i: 0 }], createUnits('m')).includes('>100 m<'));
+  assert.ok(!histRows([{ r, i: 0 }, { r: { ...r, pl: 'Ana' }, i: 1 }], yd).includes('<i>'));
+});
+
+test('historial: el detalle nunca separa un número de su unidad', () => {
+  const [r] = normHist([{ pl: 'Ana', club: 'Hierro 7', clubMph: 84, ballMph: 111, launch: 17, carry: 130, side: -2 * YD, sideKnown: true }]);
+  for (const [lang, want] of [['es', ['Palo 84 · Bola 111 mph', '17.0° · 2 yd izq.']], ['en', ['Club 84 · Ball 111 mph', '17.0° · 2 yd L']]]) {
+    const facts = histRows([{ r, i: 0 }], yd, createL10n(lang)).match(/<small class="facts">(.*?)<\/small>/)[1];
+    const lines = [...facts.matchAll(/<span>(.*?)<\/span>/g)].map((m) => m[1]);
+    assert.deepEqual(lines.map((s) => s.replaceAll('\u00a0', ' ')), want);
+    for (const line of lines) assert.equal(line.split(' ').length, 2, 'solo se puede partir después del punto medio');
+  }
 });
 
 test('textos: desvío, dirección y calidad', () => {
@@ -186,15 +197,6 @@ test('textos: desvío, dirección y calidad', () => {
   assert.deepEqual([dirText(0), dirText(4), dirText(-4)], ['Recto', '4° der.', '4° izq.']);
   assert.match(qualityText({ source: 'prueba' }), /^Prueba manual/);
   assert.match(qualityText({ source: 'video', net: true, ballEst: true, launchEst: true }), /^Con red .* con el video\. La bola y el ángulo salen del palo/);
-});
-
-test('gráfica: vacía, un golpe y varios', () => {
-  assert.equal(chart([], yd).label, 'Sin golpes todavía');
-  const one = chart([{ carry: 100 * YD }], yd);
-  assert.equal(one.label, 'Carry reciente. El último es 100 yd');
-  assert.ok(one.svg.includes('cx="160.0" cy="8.0"'));
-  const many = chart(Array.from({ length: 20 }, (_, i) => ({ carry: 10 + i })), yd);
-  assert.equal(many.svg.match(/[ML]\d/g).length, 16);
 });
 
 test('catálogo: ids desconocidos caen en el valor por defecto', () => {

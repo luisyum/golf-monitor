@@ -1,20 +1,30 @@
 // Arranque de la app: estado, eventos y pantalla. Las reglas y los cálculos están en los otros módulos.
-import { createUnits } from './units.js';
-import { CLUBS, COURSES, GAMES, DEFAULT_CLUB, VIEW_NAMES, findClub, findCourse, findGame } from './catalog.js';
+import { YD, createUnits } from './units.js';
+import { CLUBS, COURSES, GAMES, DEFAULT_CLUB, findClub, findCourse, findGame } from './catalog.js';
 import { simulate, resolveShot, clamp } from './flight.js';
-import { makeTarget, scoreShot } from './games.js';
+import { makeTarget, scoreShot, readyText, ringYards } from './games.js';
 import { createStore, normPlayers, normTurn, normHist, cleanName, newPlayer, MAX_PLAYERS, MAX_HIST } from './storage.js';
 import { readSwing } from './swing.js';
+import { replay } from './analytics.js';
+import { tempoBar } from './charts.js';
+import { LANG_PREFS, resolveLang, createL10n } from './i18n.js';
+import { THEME_PREFS, resolveTheme, applyTheme } from './theme.js';
 import * as html from './markup.js';
-import { createField2d } from './field2d.js';
+import { createField2d, reducedMotion } from './field2d.js';
+import { createFlightView } from './flightview.js';
 import { createCamera } from './camera.js';
+import { createSeg, syncRange } from './controls.js';
+import { createSheets, createConfirm } from './sheet.js';
+import { createSession } from './session.js';
 
 const ui = {};
 for (const el of document.querySelectorAll('[id]')) ui[el.id] = el;
-const histBody = ui.hist.tBodies[0];
-const playersBody = ui.pTable.tBodies[0];
-const sections = document.querySelectorAll('main > section');
+const screens = document.querySelectorAll('main > section');
 const tabButtons = ui.tabs.querySelectorAll('button');
+
+const VIEWS = ['field', 'aerial', 'screen', 'ar'];
+const STAGES = ['field', 'profile', 'map'];
+const ENVS = ['range', 'net', 'indoor'];
 
 const store = createStore(() => localStorage);
 const U = createUnits(store.getUnit());
@@ -22,33 +32,93 @@ window.GMU = U; // scene.js lo usa para los letreros de distancia
 
 const ids = (list) => list.map((item) => item.id);
 const players = normPlayers(store.get('players', null));
+const hist = normHist(store.get('hist', []));
 const state = {
+  // Claves de siempre
   course: store.oneOf('course', ids(COURSES), 'range'),
   game: store.oneOf('game', ids(GAMES), 'free'),
   ladder: store.oneOf('ladder', [0, 1, 2], 0),
+  club: store.oneOf('club', ids(CLUBS), DEFAULT_CLUB),
+  mode: store.oneOf('mode', ['ball', 'noball'], 'ball'),
+  env: store.oneOf('env', ENVS, 'range'),
+  view: store.oneOf('view', VIEWS, 'field'),
   players,
   turn: normTurn(store.get('turn', 0), players.length),
-  hist: normHist(store.get('hist', [])),
-  target: null
+  hist,
+  // Claves nuevas de la etapa 2
+  theme: store.oneOf('theme', THEME_PREFS, 'system'),
+  lang: store.oneOf('lang', LANG_PREFS, 'system'),
+  stage: store.oneOf('stage', STAGES, 'field'),
+  facing: store.oneOf('facing', ['environment', 'user'], 'environment'),
+  sound: store.oneOf('sound', [true, false], true),
+  // Lo que se ve ahora
+  target: null,
+  rings: [], // radios en metros de los anillos que dan puntos
+  rec: hist[0] || null,
+  flight: hist[0] ? replay(hist[0]) : null,
+  apexText: ''
 };
-const club = () => findClub(ui.club.value);
-const course = () => findCourse(state.course);
+if (state.env === 'indoor') state.mode = 'noball';
 
-let announced = false;
-function banner(text) {
-  ui.banner.textContent = text;
-  announced = true;
+const club = () => findClub(state.club);
+const course = () => findCourse(state.course);
+const player = () => state.players[state.turn];
+const put = (key, value) => { state[key] = value; store.set(key, value); };
+
+/* ---------- Idioma y tema ---------- */
+
+let t = createL10n(resolveLang(state.lang, navigator.languages));
+const darkQuery = matchMedia('(prefers-color-scheme: dark)');
+const paintTheme = () => applyTheme(document, resolveTheme(state.theme, darkQuery.matches));
+
+const TEXT_ATTRS = [['data-t', null], ['data-t-label', 'aria-label'], ['data-t-ph', 'placeholder']];
+function translatePage() {
+  document.documentElement.lang = t.lang;
+  for (const [attr, target] of TEXT_ATTRS) {
+    for (const el of document.querySelectorAll(`[${attr}]`)) {
+      const value = t[el.getAttribute(attr)];
+      if (target) el.setAttribute(target, value);
+      else el.textContent = value;
+    }
+  }
+  document.querySelector('meta[name="description"]').setAttribute('content', t.metaDescription);
 }
 
-/* ---------- Campo: 3D si cargó, dibujo plano si no ---------- */
+// El aviso se guarda como función: así se vuelve a escribir al cambiar de idioma o de unidad.
+let status = { text: () => t.statusReady, warn: false };
+let announced = false;
+function renderStatus() {
+  ui.banner.textContent = status.text();
+  ui.readout.classList.toggle('warn', status.warn);
+}
+function banner(text, warn = false) {
+  status = { text, warn };
+  announced = true;
+  renderStatus();
+}
+const say = (key, warn = false) => banner(() => t[key], warn);
 
-const flat = createField2d(ui.range, U, () => ({ course: course(), target: state.target }));
+/* ---------- Escenario: 3D si cargó, dibujo plano si no; Perfil y Mapa encima ---------- */
+
+const flat = createField2d(ui.range, U, () => ({ course: course(), target: state.target, game: state.game, t }));
+const plot = createFlightView(ui.plot, U, () => ({
+  mode: state.stage,
+  course: course(),
+  target: state.target,
+  game: state.game,
+  shot: state.flight,
+  hist: state.hist,
+  current: state.hist.indexOf(state.rec),
+  t
+}));
 let landing = null; // qué hacer cuando caiga la bola que va en el aire
 
 function drop3d() {
   const field = window.GM3D;
   window.GM3D = null;
   try { if (field && field.dispose) field.dispose(); } catch (e) { console.warn(e); }
+  flat.rest(landing ? null : state.flight);
+  flat.cover(state.stage !== 'field');
   flat.show();
 }
 // Usa el campo 3D. Devuelve false si no está o si falló.
@@ -63,9 +133,6 @@ function with3d(use) {
     return false;
   }
 }
-function redraw() {
-  if (!with3d((field) => field.update(state, course()))) flat.draw();
-}
 function land() {
   const done = landing;
   landing = null;
@@ -77,13 +144,54 @@ function animate(shot, done) {
     field.update(state, course());
     field.shot(shot, land);
   });
-  if (!shown) flat.play(shot.pts, land);
+  if (!shown) flat.play(shot, land);
+  plot.play();
+}
+// Quieto: el vuelo del golpe que se está viendo, o el campo vacío.
+function restFlight() {
+  with3d((field) => field.rest(state.flight));
+  flat.rest(state.flight);
+}
+
+function renderStage() {
+  const field = state.stage === 'field';
+  ui.plot.hidden = field;
+  ui.viewBtn.hidden = !field;
+  ui.stagePrompt.hidden = !field || !!state.flight;
+  ui.viewTag.textContent = t['view' + state.view[0].toUpperCase() + state.view.slice(1)];
+  ui.stageTag.innerHTML = `<span>${html.esc(t.courseName(course()))}</span>` +
+    (state.target ? `<b>${t.targetPrefix} ${U.F(state.target[0], 0)}</b>` : '');
+  state.apexText = state.flight ? t.apexWord + ' ' + U.F(state.flight.apex) : '';
+  const r = state.rec;
+  ui.stageDesc.textContent = r
+    ? t.stageShot(t.savedClub(r.club), U.F(r.carry), U.F(r.total), U.F(r.apex))
+    : t.stagePrompt;
+  if (with3d((f) => { f.cover(!field); f.update(state, course()); })) flat.cover(true);
+  else flat.cover(!field);
+  plot.draw();
+}
+function setStage(mode) {
+  put('stage', mode);
+  renderStage();
+}
+function setView(view) {
+  put('view', view);
+  viewSeg.set(view);
+  renderStage();
+  if (!with3d((field) => field.setView(view)) && view !== 'field') say('need3d', true);
+}
+// En el celular el botón queda debajo del escenario: al registrar un golpe se sube a verlo.
+function revealStage() {
+  const box = ui.stage.getBoundingClientRect();
+  if (box.top >= 0 && box.bottom <= innerHeight) return;
+  scrollTo({ top: 0, behavior: reducedMotion() ? 'auto' : 'smooth' });
 }
 
 /* ---------- Sonido ---------- */
 
 let audioCtx = null;
 function thwack() {
+  if (!state.sound) return;
   try {
     audioCtx = audioCtx || new AudioContext();
     const now = audioCtx.currentTime;
@@ -101,95 +209,143 @@ function thwack() {
 
 /* ---------- Pantalla ---------- */
 
-function renderStats() {
-  const r = state.hist[0];
+function renderMast() {
+  const parts = [t.gameName(findGame(state.game)), club().id];
+  if (state.players.length > 1) parts.push(t.playerText(player().n));
+  ui.mastSub.innerHTML = parts.map((p) => `<span>${html.esc(p)}</span>`).join('');
+}
+function renderReadout() {
+  const r = state.rec;
   ui.carryNum.textContent = r ? U.L(r.carry).toFixed(0) : '—';
   ui.carryUnit.textContent = U.u();
-  ui.hudSub.textContent = r
-    ? 'Total ' + U.F(r.total, 0) + (r.tempo ? ' · Ritmo ' + r.tempo.toFixed(1) + ':1' : '')
-    : 'Total —';
-  ui.metrics.innerHTML = html.metricsHtml(r, U);
-  ui.quality.textContent = r ? html.qualityText(r) : 'Los números aparecen con el primer golpe.';
+  ui.totalNum.textContent = r ? U.F(r.total, 0) : '—';
+  ui.readBadges.innerHTML = r
+    ? `<span class="badge">${html.esc(t.savedClub(r.club))}</span>` + html.sourceBadge(r, t, true)
+    : `<span class="badge">${html.esc(t.gameName(findGame(state.game)))}</span>`;
+  const extra = [];
+  if (r && r.pts != null) extra.push(t.points(Math.round(r.pts)));
+  if (state.players.length > 1) extra.push(t.turn(html.esc(t.playerText(player().n))));
+  ui.readExtra.innerHTML = extra.map((e) => `<span>${e}</span>`).join('');
+  ui.metrics.innerHTML = html.metricsHtml(r, U, t);
+  ui.tempo.innerHTML = r ? tempoBar(r.tempo, t) : '';
+  ui.quality.textContent = r ? html.qualityText(r, t) : t.numbersEmpty;
 }
-function renderHist() {
-  const empty = state.hist.length === 0;
-  ui.histEmpty.hidden = !empty;
-  ui.histWrap.hidden = empty;
-  histBody.innerHTML = html.histRows(state.hist, U);
-  const { label, svg } = html.chart(state.hist, U);
-  ui.chart.setAttribute('aria-label', label);
-  ui.chart.innerHTML = svg;
+function renderClub() {
+  ui.clubLine.innerHTML = html.clubLine(club(), t);
+  for (const chip of ui.clubs.querySelectorAll('[data-club]')) {
+    chip.setAttribute('aria-pressed', String(chip.dataset.club === state.club));
+  }
 }
-// La tabla de Turnos solo se arma si se está viendo; show() la arma al entrar.
-function renderPlayers() {
-  ui.turnName.textContent = state.players[state.turn].n;
-  if (!ui.jugadores.hidden) playersBody.innerHTML = html.playerRows(state.players, state.turn, U);
+function renderSetup() {
+  envSeg.set(state.env);
+  modeSeg.set(state.mode);
+  ui.envNote.textContent = t[{ range: 'envRangeNote', net: 'envNetNote', indoor: 'envIndoorNote' }[state.env]];
+  ui.setupLine.textContent = [envText(state.env), modeText(state.mode), (+ui.dist.value).toFixed(1) + ' m'].join(' · ');
+  ui.camHint.textContent = trackBall() ? t.hintBall : t.hintClub;
 }
-function refreshLabels() {
-  const extra = state.target ? ' · Bandera a ' + U.F(state.target[0], 0) : '';
-  ui.hudGame.textContent = findGame(state.game).n + ' · ' + course().n + extra;
-  ui.viewTag.textContent = VIEW_NAMES[ui.view.value] || VIEW_NAMES.field;
-  redraw();
+function renderCapture() {
+  const live = camera.active();
+  const video = camera.source() === 'video';
+  ui.camBtnText.textContent = live ? (video ? t.stopVideo : t.stopCamera) : t.useCamera;
+  ui.camBtnIcon.setAttribute('href', live ? '#i-stop' : '#i-camera');
+  ui.camBtn.classList.toggle('pri', !live);
+  ui.camLbl.textContent = video ? t.sourceVideo : state.facing === 'user' ? t.frontLive : t.rearLive;
+  ui.camFlip.hidden = video;
 }
+const num = (id) => +ui[id].value;
 function syncRanges() {
-  ui.mClubOut.textContent = ui.mClub.value + ' mph';
-  ui.mLaunchOut.textContent = ui.mLaunch.value + '°';
-  ui.mDirOut.textContent = html.dirText(+ui.mDir.value);
-  ui.sensOut.textContent = ui.sens.value;
+  syncRange(ui.mClub, ui.mClubOut, num('mClub') + ' mph');
+  syncRange(ui.mLaunch, ui.mLaunchOut, num('mLaunch') + '°');
+  syncRange(ui.mDir, ui.mDirOut, html.dirText(num('mDir'), t));
+  syncRange(ui.sens, ui.sensOut, ui.sens.value);
+  syncRange(ui.dist, ui.distOut, num('dist').toFixed(1) + ' m');
+  ui.trialLine.textContent = [ui.mClubOut, ui.mLaunchOut, ui.mDirOut].map((o) => o.textContent).join(' · ');
 }
-const ENV_NOTES = {
-  range: 'Al aire libre se puede seguir la bola si el modo es Con bola.',
-  net: 'Hacia una red solo se leen los primeros instantes. El vuelo largo se calcula.',
-  indoor: 'En interior no se sigue la bola. El modo queda en Sin bola y el vuelo sale del palo.'
-};
-const envNote = () => { ui.envNote.textContent = ENV_NOTES[ui.env.value] || ''; };
+function renderGames() {
+  if (ui.juegos.hidden) return;
+  ui.gamePanel.innerHTML = html.gamePanel({ game: findGame(state.game), target: state.target, ladder: state.ladder }, U, t);
+  ui.gameList.innerHTML = html.gameRows(state.game, t);
+}
+function renderCourses() {
+  if (!ui.campos.hidden) ui.courseList.innerHTML = html.courseRows(state.course, U, t);
+}
+function renderPlayers() {
+  if (ui.jugadores.hidden) return;
+  ui.turnNow.textContent = t.turn(t.playerText(player().n));
+  ui.playerList.innerHTML = html.playerRows(state.players, state.turn, U, t);
+  ui.nextTurn.hidden = state.players.length < 2;
+}
+// Lo que depende del turno, la unidad o el último golpe. Cada pantalla oculta se arma al entrar.
+function renderAll() {
+  renderMast();
+  renderReadout();
+  renderStage();
+  session.render();
+  renderGames();
+  renderCourses();
+  renderPlayers();
+}
 
-const ON_SHOW = {
-  juegos: () => { ui.gameList.innerHTML = html.gameButtons(state.game); },
-  campos: () => { ui.courseList.innerHTML = html.courseButtons(state.course); },
-  jugadores: renderPlayers
-};
-function show(id) {
-  sections.forEach((s) => { s.hidden = s.id !== id; });
-  tabButtons.forEach((b) => {
-    const on = b.dataset.t === id;
-    b.classList.toggle('on', on);
-    if (on) b.setAttribute('aria-current', 'page');
+/* ---------- Pestañas y título que se encoge ---------- */
+
+const TAB_TITLES = { monitor: 'tabMeasure', sesion: 'tabSession', juegos: 'tabGames', campos: 'tabCourses', jugadores: 'tabPlayers' };
+const scrolls = {}; // cada pestaña recuerda por dónde iba
+let tab = 'monitor';
+
+function show(id, { top = false } = {}) {
+  const smooth = reducedMotion() ? 'auto' : 'smooth';
+  if (id === tab) { // tocar la pestaña activa sube al principio
+    scrollTo({ top: 0, behavior: smooth });
+    return;
+  }
+  scrolls[tab] = scrollY;
+  tab = id;
+  for (const s of screens) s.hidden = s.id !== id;
+  for (const b of tabButtons) {
+    if (b.dataset.tab === id) b.setAttribute('aria-current', 'page');
     else b.removeAttribute('aria-current');
-  });
-  if (ON_SHOW[id]) ON_SHOW[id]();
+  }
+  ui.mast.classList.remove('scrolled');
+  ui.mastTitle.textContent = t[TAB_TITLES[id]];
+  renderAll();
+  scrollTo(0, top ? 0 : scrolls[id] || 0);
 }
+const titles = new IntersectionObserver((entries) => {
+  for (const e of entries) {
+    if (e.target.closest('section').id === tab) ui.mast.classList.toggle('scrolled', !e.isIntersecting);
+  }
+}, { rootMargin: '-64px 0px 0px 0px' });
+for (const el of document.querySelectorAll('.bigtitle')) titles.observe(el);
 
 /* ---------- Juego y golpes ---------- */
 
 function newTarget() {
   state.target = makeTarget(state.game, { course: course(), club: club(), ladder: state.ladder });
-  refreshLabels();
+  state.rings = state.target ? ringYards(state.game).map((r) => r * YD) : [];
 }
+const announceGame = () => banner(() => readyText(state.game, state.target, U.F, t));
 function nextTurn() {
-  if (state.players.length > 1) {
-    state.turn = (state.turn + 1) % state.players.length;
-    store.set('turn', state.turn);
-    renderPlayers();
-  }
+  if (state.players.length > 1) put('turn', (state.turn + 1) % state.players.length);
   if (state.game === 'pin' || state.game === 'target') newTarget();
+  renderAll();
 }
 function registerShot(m) {
+  land(); // si la bola anterior sigue en el aire, su turno termina antes de anotar este golpe
   const c = club();
   const hit = resolveShot(m, c);
   if (!hit) {
-    banner('No hay una velocidad de palo válida.');
+    say('badSpeed', true);
     return;
   }
   const shot = simulate(hit.ballMph, hit.launch, hit.spin, hit.dir);
-  const { pts, msg, ladder } = scoreShot(state, shot, hit, U.F);
+  const before = { game: state.game, target: state.target, ladder: state.ladder };
+  const { pts, ladder } = scoreShot(before, shot, hit, U.F, t);
   if (ladder != null && ladder !== state.ladder) {
-    state.ladder = ladder;
-    store.set('ladder', ladder);
+    put('ladder', ladder);
     newTarget();
   }
-  const p = state.players[state.turn];
-  state.hist.unshift({
+  const p = player();
+  const rec = {
     pl: p.n,
     club: c.n,
     clubMph: hit.clubMph,
@@ -207,229 +363,384 @@ function registerShot(m) {
     ballEst: hit.ballEst,
     launchEst: hit.launchEst,
     source: hit.source,
-    net: hit.source !== 'prueba' && ui.env.value === 'net'
-  });
+    net: hit.source !== 'prueba' && state.env === 'net'
+  };
+  state.hist.unshift(rec);
   if (state.hist.length > MAX_HIST) state.hist.length = MAX_HIST;
   store.set('hist', state.hist);
+  state.rec = rec;
+  state.flight = shot;
   p.shots += 1;
   p.pts += pts;
   p.best = Math.max(p.best, shot.carry);
   store.set('players', state.players);
-  renderStats();
-  renderHist();
-  renderPlayers();
-  banner(msg);
+  banner(() => scoreShot(before, shot, hit, U.F, t).msg);
   thwack();
+  renderAll();
   animate(shot, nextTurn);
+  if (tab === 'monitor') revealStage();
 }
 
+// Vuelve a ver un golpe guardado. No cambia puntos ni turnos.
+function inspectShot(i) {
+  const r = state.hist[i];
+  if (!r) return;
+  land();
+  state.rec = r;
+  state.flight = replay(r);
+  show('monitor', { top: true });
+  renderAll();
+  if (!state.flight) {
+    restFlight();
+    say('noReplay', true);
+    return;
+  }
+  banner(() => t.inspected(t.playerText(r.pl), t.savedClub(r.club), U.F(r.carry)));
+  animate(state.flight, null);
+}
+function setHist(list) {
+  state.hist = list;
+  store.set('hist', list);
+  if (!list.includes(state.rec)) {
+    state.rec = list[0] || null;
+    state.flight = state.rec ? replay(state.rec) : null;
+    restFlight();
+  }
+  renderAll();
+}
+const announceLatest = () => {
+  const r = state.rec;
+  banner(() => (r ? t.latestShot(t.savedClub(r.club), U.F(r.carry)) : t.statusReady));
+};
+
+/* ---------- Cámara ---------- */
+
+const trackBall = () => state.mode === 'ball' && state.env !== 'indoor';
 const camera = createCamera({
   ui,
-  banner,
-  threshold: () => +ui.sens.value,
-  read: (frames, t) => readSwing(frames, t, {
-    dist: +ui.dist.value,
-    trackBall: ui.mode.value === 'ball' && ui.env.value !== 'indoor',
-    net: ui.env.value === 'net',
+  say,
+  trackBall,
+  threshold: () => num('sens'),
+  read: (frames, now) => readSwing(frames, now, {
+    dist: num('dist'),
+    trackBall: trackBall(),
+    net: state.env === 'net',
     smash: club().smash
   }),
   onSwing: registerShot,
-  onVideo: (video) => with3d((field) => field.setVideo(video))
+  onVideo: (video) => with3d((field) => field.setVideo(video)),
+  onChange: () => renderCapture()
 });
+function useFacing(facing) {
+  put('facing', facing);
+  lensSeg.set(facing);
+  if (camera.active() && camera.source() !== 'video') camera.start(facing);
+  else renderCapture();
+}
 
 /* ---------- Controles ---------- */
 
-function setSelect(key, value) {
-  ui[key].value = value;
-  store.set(key, value);
-}
+const envText = (v) => t[{ range: 'envRange', net: 'envNet', indoor: 'envIndoor' }[v]];
+const modeText = (v) => (v === 'ball' ? t.modeBall : t.modeNoball);
+const seg = (host, name, label, options, value, onChange) =>
+  createSeg(host, { name, label: () => t[label], options, value, onChange });
+
+const unitSeg = seg(ui.unitSeg, 'unit', 'unitTitle', () => [['yd', 'yd', t.unitYards], ['m', 'm', t.unitMeters]], U.u(), (v) => {
+  U.set(v);
+  store.setUnit(U.u());
+  renderStatus();
+  renderAll();
+});
+const stageSeg = seg(ui.stageSeg, 'stage', 'stageMode', () => [['field', t.stageField], ['profile', t.stageProfile], ['map', t.stageMap]], state.stage, setStage);
+const viewSeg = seg(ui.viewSeg, 'view', 'viewTitle', () => VIEWS.map((v) => {
+  const key = 'view' + v[0].toUpperCase() + v.slice(1);
+  return [v, t[key + 'Short'], t[key]];
+}), state.view, (v) => {
+  if (state.stage !== 'field') { stageSeg.set('field'); put('stage', 'field'); }
+  setView(v);
+});
+const envSeg = seg(ui.envSeg, 'env', 'envTitle', () => ENVS.map((v) => [v, envText(v)]), state.env, (v) => {
+  put('env', v);
+  put('mode', v === 'indoor' ? 'noball' : state.mode);
+  renderSetup();
+});
+const modeSeg = seg(ui.modeSeg, 'mode', 'modeTitle', () => ['ball', 'noball'].map((v) => [v, modeText(v)]), state.mode, (v) => {
+  put('mode', v);
+  put('env', v === 'ball' && state.env === 'indoor' ? 'range' : state.env); // en interior no hay bola que seguir
+  renderSetup();
+});
+const lensSeg = seg(ui.lensSeg, 'lens', 'lensTitle', () => [['environment', t.lensRear], ['user', t.lensFront]], state.facing, useFacing);
+const themeSeg = seg(ui.themeSeg, 'theme', 'appearanceTitle', () => [['system', t.themeSystem], ['light', t.themeLight], ['dark', t.themeDark]], state.theme, (v) => {
+  put('theme', v);
+  paintTheme();
+});
+const langSeg = seg(ui.langSeg, 'lang', 'languageTitle', () => [['system', t.langSystem], ['es', 'Español'], ['en', 'English']], state.lang, (v) => {
+  put('lang', v);
+  useLanguage();
+});
+const segs = [unitSeg, stageSeg, viewSeg, envSeg, modeSeg, lensSeg, themeSeg, langSeg];
+
 function setClub(id) {
-  setSelect('club', id);
+  put('club', id);
   ui.mLaunch.value = club().launch;
-  store.set('mLaunch', +ui.mLaunch.value);
+  store.set('mLaunch', num('mLaunch'));
   syncRanges();
+  renderClub();
+  renderMast();
 }
 function restoreControls() {
-  const options = (el) => Array.from(el.options, (o) => o.value);
-  ui.club.innerHTML = html.clubOptions();
-  ui.club.value = store.oneOf('club', ids(CLUBS), DEFAULT_CLUB);
-  ui.mode.value = store.oneOf('mode', options(ui.mode), 'ball');
-  ui.view.value = store.oneOf('view', options(ui.view), 'field');
-  ui.env.value = store.oneOf('env', options(ui.env), 'range');
-  if (ui.env.value === 'indoor') ui.mode.value = 'noball';
-  ui.unit.value = U.u();
   ui.dist.value = store.num('dist', 2, 0.5, 6);
   ui.sens.value = store.num('sens', 28, 10, 60);
   ui.mClub.value = store.num('mClub', 80, 20, 130);
   ui.mDir.value = store.num('mDir', 0, -15, 15);
   ui.mLaunch.value = clamp(+store.get('mLaunch', 0) || club().launch, 2, 50);
+  ui.sound.checked = state.sound;
 }
 
-ui.camBack.onclick = () => camera.start('environment');
-ui.camFront.onclick = () => camera.start('user');
-ui.stop.onclick = () => {
-  const live = camera.active();
-  camera.stop();
-  banner(live ? 'Cámara y video detenidos.' : 'No hay cámara ni video activos.');
+ui.clubs.onclick = (e) => {
+  const chip = e.target.closest('[data-club]');
+  if (chip) setClub(chip.dataset.club);
 };
+ui.viewBtn.onclick = () => setView(VIEWS[(VIEWS.indexOf(state.view) + 1) % VIEWS.length]);
+ui.camBtn.onclick = () => {
+  if (!camera.active()) { camera.start(state.facing); return; }
+  camera.stop();
+  say('camStopped');
+};
+ui.camFlip.onclick = () => useFacing(state.facing === 'user' ? 'environment' : 'user');
 ui.vidBtn.onclick = () => ui.file.click();
 ui.file.onchange = () => {
   const f = ui.file.files && ui.file.files[0];
   ui.file.value = '';
   if (f) camera.useFile(f);
 };
-ui.club.onchange = () => setClub(ui.club.value);
-ui.mode.onchange = () => {
-  if (ui.mode.value === 'ball' && ui.env.value === 'indoor') ui.env.value = 'range';
-  store.set('mode', ui.mode.value);
-  store.set('env', ui.env.value);
-  envNote();
-};
-ui.env.onchange = () => {
-  if (ui.env.value === 'indoor') ui.mode.value = 'noball';
-  store.set('env', ui.env.value);
-  store.set('mode', ui.mode.value);
-  envNote();
-};
-ui.unit.onchange = () => {
-  U.set(ui.unit.value);
-  store.setUnit(U.u());
-  refreshLabels();
-  renderHist();
-  renderStats();
-};
-ui.view.onchange = () => {
-  store.set('view', ui.view.value);
-  refreshLabels();
-  if (!with3d((field) => field.setView(ui.view.value))) {
-    banner('Esa vista pide el campo 3D. Mientras tanto se ve el dibujo desde atrás.');
-  }
-};
-ui.dist.onchange = () => {
-  ui.dist.value = clamp(+ui.dist.value || 2, 0.5, 6);
-  store.set('dist', +ui.dist.value);
-};
 // Al arrastrar solo cambia el texto; se guarda una vez, al soltar.
-for (const id of ['sens', 'mClub', 'mLaunch', 'mDir']) {
-  ui[id].oninput = syncRanges;
-  ui[id].onchange = () => store.set(id, +ui[id].value);
+for (const id of ['sens', 'dist', 'mClub', 'mLaunch', 'mDir']) {
+  ui[id].oninput = () => { syncRanges(); if (id === 'dist') renderSetup(); };
+  ui[id].onchange = () => store.set(id, num(id));
 }
 ui.manualHit.onclick = () => registerShot({
-  clubMph: +ui.mClub.value,
-  launch: +ui.mLaunch.value,
-  dir: +ui.mDir.value,
+  clubMph: num('mClub'),
+  launch: num('mLaunch'),
+  dir: num('mDir'),
   source: 'prueba'
 });
-ui.clearHist.onclick = () => {
-  if (!state.hist.length) { banner('La lista ya está vacía.'); return; }
-  state.hist = [];
-  store.set('hist', state.hist);
-  renderHist();
-  renderStats();
-  banner('Lista borrada. El campo sigue mostrando el último vuelo. Los puntos de los jugadores no cambian.');
+ui.sound.onchange = () => { put('sound', ui.sound.checked); thwack(); };
+
+const confirm = createConfirm(ui.confirmar);
+const session = createSession({
+  ui,
+  state,
+  U,
+  getT: () => t,
+  onInspect: inspectShot,
+  onDelete: (i) => {
+    const viewed = state.hist[i] === state.rec;
+    setHist(state.hist.filter((_, k) => k !== i));
+    if (viewed) announceLatest();
+  }
+});
+ui.clearHist.onclick = async () => {
+  const ok = await confirm({ title: t.clearTitle, body: t.clearBody(state.hist.length), action: t.clear, cancel: t.cancel });
+  if (!ok) return;
+  setHist([]);
+  say('historyCleared');
 };
+ui.goMeasure.onclick = () => show('monitor');
+
+function selectGame(id) {
+  put('game', id);
+  put('ladder', 0);
+  if (id === 'ladder') {
+    put('course', 'chip');
+    setClub('SW');
+  }
+  if (id === 'speed') put('mode', 'noball');
+  newTarget();
+  announceGame();
+  renderSetup();
+  renderAll();
+}
 ui.gameList.onclick = (e) => {
   const btn = e.target.closest('[data-g]');
   if (!btn) return;
-  state.game = btn.dataset.g;
-  state.ladder = 0;
-  store.set('game', state.game);
-  store.set('ladder', 0);
-  if (state.game === 'ladder') {
-    state.course = 'chip';
-    store.set('course', 'chip');
-    setClub('SW');
-  }
-  if (state.game === 'speed') {
-    setSelect('mode', 'noball');
-    envNote();
-  }
-  show('monitor');
+  land();
+  selectGame(btn.dataset.g);
+  ui.gameList.querySelector(`[data-g="${state.game}"]`).focus({ preventScroll: true });
+  // El panel del juego en curso va arriba en el celular: se sube a mostrarlo si quedó fuera.
+  if (ui.gamePanel.getBoundingClientRect().top < 0) scrollTo({ top: 0, behavior: reducedMotion() ? 'auto' : 'smooth' });
+};
+ui.gamePanel.onclick = (e) => {
+  const btn = e.target.closest('[data-act]');
+  if (!btn) return;
+  if (btn.dataset.act === 'play') { show('monitor', { top: true }); return; }
+  land();
   newTarget();
-  banner(findGame(state.game).d);
+  announceGame();
+  renderAll();
 };
 ui.courseList.onclick = (e) => {
   const btn = e.target.closest('[data-c]');
   if (!btn) return;
-  state.course = btn.dataset.c;
-  store.set('course', state.course);
-  if (state.course === 'indoor') {
-    setSelect('env', 'net');
-    envNote();
-  }
-  show('monitor');
+  land();
+  put('course', btn.dataset.c);
+  if (state.course === 'indoor') put('env', 'net');
   newTarget();
-  banner(course().n + '. ' + course().d);
+  banner(() => t.courseName(course()) + '. ' + t.courseDetail(course()));
+  renderSetup();
+  renderAll();
+  ui.courseList.querySelector(`[data-c="${state.course}"]`).focus({ preventScroll: true });
 };
+ui.toStage.onclick = () => show('monitor', { top: true });
+
+const playerNote = (text) => { ui.pMsg.textContent = text; };
 ui.pForm.onsubmit = (e) => {
   e.preventDefault();
   if (state.players.length >= MAX_PLAYERS) {
-    ui.pMsg.textContent = 'Máximo ' + MAX_PLAYERS + ' jugadores.';
+    playerNote(t.maxPlayers);
     return;
   }
   const n = cleanName(ui.pName.value) || 'Jugador ' + (state.players.length + 1);
   state.players.push(newPlayer(n));
   ui.pName.value = '';
   store.set('players', state.players);
-  renderPlayers();
-  ui.pMsg.textContent = 'Se agregó ' + n + '.';
-  ui.pName.focus();
+  renderAll();
+  playerNote(t.added(t.playerText(n)));
 };
-ui.pTable.onclick = (e) => {
-  const btn = e.target.closest('[data-del]');
-  if (!btn || state.players.length < 2) return;
-  const i = +btn.dataset.del;
-  const [gone] = state.players.splice(i, 1);
-  if (state.turn > i) state.turn -= 1;
-  if (state.turn >= state.players.length) state.turn = 0;
+ui.playerList.onclick = (e) => {
+  const del = e.target.closest('[data-del]');
+  const pick = e.target.closest('[data-turn]');
+  if (del || pick) land();
+  if (del && state.players.length > 1) {
+    const i = +del.dataset.del;
+    const [gone] = state.players.splice(i, 1);
+    store.set('players', state.players);
+    put('turn', state.turn > i ? state.turn - 1 : state.turn % state.players.length);
+    renderAll();
+    playerNote(t.removed(t.playerText(gone.n)));
+  } else if (pick) {
+    put('turn', +pick.dataset.turn);
+    renderAll();
+    playerNote(t.turn(t.playerText(player().n)));
+  }
+};
+ui.nextTurn.onclick = () => {
+  if (landing) land(); // el golpe en el aire ya iba a pasar el turno
+  else put('turn', (state.turn + 1) % state.players.length);
+  renderAll();
+  playerNote(t.turn(t.playerText(player().n)));
+};
+ui.resetScores.onclick = async () => {
+  const ok = await confirm({ title: t.resetTitle, body: t.resetBody, action: t.reset, cancel: t.cancel });
+  if (!ok) return;
+  for (const p of state.players) Object.assign(p, { shots: 0, pts: 0, best: 0 });
   store.set('players', state.players);
-  store.set('turn', state.turn);
-  renderPlayers();
-  ui.pMsg.textContent = 'Se quitó a ' + gone.n + '.';
-};
-ui.resetScores.onclick = () => {
-  state.players.forEach((p) => { p.shots = 0; p.pts = 0; p.best = 0; });
-  state.turn = 0;
-  store.set('players', state.players);
-  store.set('turn', 0);
-  renderPlayers();
-  ui.pMsg.textContent = 'Puntos en cero. La lista de golpes sigue en Medir.';
-};
-ui.tabs.onclick = (e) => {
-  const btn = e.target.closest('[data-t]');
-  if (btn) show(btn.dataset.t);
+  put('turn', 0);
+  renderAll();
+  playerNote(t.scoresReset);
 };
 
-addEventListener('gm3d', () => {
-  const ready = with3d((field) => {
-    field.setView(ui.view.value);
-    if (camera.active()) field.setVideo(ui.vid);
-    field.update(state, course());
-  });
-  if (ready && ui.banner.textContent.includes('campo 3D')) banner('Campo 3D listo.');
+ui.tabs.onclick = (e) => {
+  const btn = e.target.closest('[data-tab]');
+  if (btn) show(btn.dataset.tab);
+};
+const sheets = createSheets([ui.ajustes, ui.ayuda]);
+ui.openSettings.onclick = () => sheets.open(ui.ajustes);
+ui.openHelp.onclick = () => sheets.open(ui.ayuda);
+
+/* ---------- Instalar en la pantalla de inicio ---------- */
+
+let installer = null; // lo entrega Chrome; Safari no tiene botón, así que ahí se explica cómo
+const installed = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+function renderInstall() {
+  const safari = 'standalone' in navigator;
+  ui.installBox.hidden = installed() || !(installer || safari);
+  ui.installBtn.hidden = !installer;
+  ui.installNote.textContent = installer ? t.installNote : t.installIos;
+}
+addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault();
+  installer = e;
+  renderInstall();
 });
+addEventListener('appinstalled', () => { installer = null; renderInstall(); });
+ui.installBtn.onclick = async () => {
+  const ask = installer;
+  installer = null; // solo se puede usar una vez
+  await ask.prompt();
+  renderInstall();
+};
+
+/* ---------- Campo 3D: llega después, o no llega ---------- */
+
+// El service worker guarda la librería del 3D para usarla sin conexión; ya está bajada.
+function keep3dOffline() {
+  if (!navigator.serviceWorker || !performance.getEntriesByType) return;
+  const urls = performance.getEntriesByType('resource').map((r) => r.name).filter((u) => u.includes('/npm/three@'));
+  navigator.serviceWorker.ready.then((reg) => reg.active.postMessage({ keep: urls })).catch(() => {});
+}
+// Guardar la app baja todo otra vez: se hace al final, para no competir con el arranque.
+function goOffline() {
+  if (navigator.serviceWorker && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+}
+function use3d() {
+  const ready = with3d((field) => {
+    field.setView(state.view);
+    if (camera.active()) field.setVideo(ui.vid);
+    field.rest(landing ? null : state.flight);
+  });
+  renderStage();
+  if (ready) keep3dOffline();
+  goOffline();
+}
+addEventListener('gm3d', use3d);
 addEventListener('gm3d-lost', () => {
   drop3d();
-  banner('Se perdió la vista 3D. Sigue el dibujo plano.');
+  renderStage();
+  say('lost3d', true);
   land(); // la bola que iba en el aire ya no avisará que cayó
 });
 
 /* ---------- Arranque ---------- */
 
-restoreControls();
-syncRanges();
-envNote();
-ui.model.innerHTML = html.modelTable();
-renderPlayers();
-renderStats();
-renderHist();
-if (state.hist.length) banner('Hay golpes guardados en este navegador.');
-newTarget();
-new ResizeObserver(() => { if (!window.GM3D) flat.resize(); }).observe(ui.stage);
-setTimeout(() => {
-  if (window.GM3D || announced) return;
-  banner('El campo 3D no cargó. El dibujo plano sigue activo y los números también.');
-}, 8000);
-if ('serviceWorker' in navigator && location.protocol === 'https:') {
-  navigator.serviceWorker.register('sw.js').catch(() => {});
+function useLanguage() {
+  t = createL10n(resolveLang(state.lang, navigator.languages));
+  translatePage();
+  ui.mastTitle.textContent = t[TAB_TITLES[tab]];
+  for (const s of segs) s.render();
+  session.relabel();
+  ui.clubs.innerHTML = html.clubChips(state.club, t);
+  ui.model.innerHTML = html.modelTable(t);
+  ui.pMsg.textContent = '';
+  syncRanges();
+  renderClub();
+  renderSetup();
+  renderCapture();
+  renderInstall();
+  renderStatus();
+  renderAll();
 }
+
+paintTheme();
+darkQuery.addEventListener('change', paintTheme);
+addEventListener('languagechange', () => { if (state.lang === 'system') useLanguage(); });
+restoreControls();
+newTarget();
+if (state.rec) {
+  announceLatest();
+  announced = false;
+}
+flat.rest(state.flight);
+useLanguage();
+document.documentElement.classList.remove('wait');
+// Si el campo 3D terminó de cargar antes que este módulo, su aviso ya pasó.
+if (window.GM3D) use3d();
+
+new ResizeObserver(() => { flat.resize(); plot.draw(); }).observe(ui.stage);
+new ResizeObserver(() => session.resize()).observe(ui.chartBox);
+document.addEventListener('touchstart', () => {}, { passive: true }); // Safari solo aplica :active si hay uno
+setTimeout(() => {
+  if (window.GM3D) return;
+  goOffline();
+  if (!announced) say('failed3d', true);
+}, 8000);
