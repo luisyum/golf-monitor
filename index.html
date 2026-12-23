@@ -6,1722 +6,1178 @@
 <title>Golf Monitor</title>
 <meta name="description" content="Monitor de práctica de golf en el navegador. Estima el golpe con la cámara o con una prueba manual y dibuja el vuelo en el campo.">
 <meta name="theme-color" content="#163528">
-<meta name="color-scheme" content="light">
+<meta name="color-scheme" content="light dark">
+<meta name="format-detection" content="telephone=no">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Golf Monitor">
+<!-- Tema e idioma antes del primer cuadro. Es la misma regla de js/theme.js y js/i18n.js; las pruebas comparan las dos. -->
+<script id="early">
+(function () {
+  var root = document.documentElement;
+  function saved(key) { try { return JSON.parse(localStorage.getItem('gm_' + key)); } catch (e) { return null; } }
+  var theme = saved('theme'), lang = saved('lang'), list = navigator.languages || [];
+  if (theme !== 'light' && theme !== 'dark') theme = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+  root.setAttribute('data-theme', theme);
+  document.querySelector('meta[name="theme-color"]').setAttribute('content', theme === 'dark' ? '#101c16' : '#163528');
+  document.querySelector('meta[name="color-scheme"]').setAttribute('content', theme);
+  for (var i = 0; lang !== 'es' && lang !== 'en' && i < list.length; i++) lang = String(list[i]).toLowerCase().slice(0, 2);
+  root.lang = lang === 'en' ? 'en' : 'es';
+  if (lang === 'en') {
+    root.classList.add('wait');
+    setTimeout(function () { root.classList.remove('wait'); }, 2500);
+  }
+})();
+</script>
 <link rel="icon" href="favicon.ico" sizes="32x32">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+<!-- Los estilos van aquí y no en un archivo aparte: así el primer cuadro no espera otra descarga. -->
 <style>
+/* Golf Monitor: libreta de yardas con el comportamiento de una app de iOS.
+   Colores de YardTheme (iOS). index.html pone data-theme antes del primer cuadro. */
 :root {
   --paper: #e8e0d0;
   --paper-2: #f7f3ea;
+  --paper-3: #efe9dc;
   --ink: #1b2820;
   --muted: #3f5147;
   --line: #cfc6b4;
+  --line-strong: #b3a893;
   --green: #163528;
-  --green-2: #1f4a36;
-  --gold: #8d6a2f;
+  --hero: #163528;
+  --action: #163528;
+  --action-press: #1f4a36;
+  --on-action: #f7f3ea;
+  --gold: #765725;
+  --gold-rule: #8d6a2f;
+  --gold-tint: rgba(215, 195, 154, 0.28);
+  --row: rgba(215, 195, 154, 0.2);
   --flag: #8f2d28;
-  --serif: "Iowan Old Style", Palatino, "Palatino Linotype", "Liberation Serif", Georgia, "Times New Roman", serif;
-  --sans: "Avenir Next", "Segoe UI", "Liberation Sans", "Nimbus Sans", "Helvetica Neue", Arial, sans-serif;
-  --nav-h: 0px;
+  --flag-soft: rgba(143, 45, 40, 0.1);
+  --press: rgba(27, 40, 32, 0.08);
+  --knob: #ffffff;
+  --mast: #163528;
+  --mast-line: rgba(141, 106, 47, 0.55);
+  --switch-off: #c9c0ae;
+
+  /* El escenario y las gráficas son siempre oscuros, como en iOS. */
+  --stage: #10241c;
+  --stage-line: #1f4a36;
+  --stage-ink: #f7f3ea;
+  --stage-gold: #d7c39a;
+  --stage-flag: #c9463e;
+
+  --serif: ui-serif, "New York", "Iowan Old Style", Palatino, "Palatino Linotype", Georgia, "Times New Roman", serif;
+  --sans: -apple-system, BlinkMacSystemFont, system-ui, "Segoe UI", Roboto, sans-serif;
+  --spring: cubic-bezier(0.32, 0.72, 0, 1);
+  --safe-t: env(safe-area-inset-top, 0px);
+  --safe-r: env(safe-area-inset-right, 0px);
+  --safe-b: env(safe-area-inset-bottom, 0px);
+  --safe-l: env(safe-area-inset-left, 0px);
+  --bar: calc(54px + var(--safe-b));
+  color-scheme: light;
 }
-* { box-sizing: border-box; }
-html { overflow-x: clip; }
+:root[data-theme="dark"] {
+  --paper: #0d1512;
+  --paper-2: #15201b;
+  --paper-3: #1c2b24;
+  --ink: #efeae0;
+  --muted: #a3b4aa;
+  --line: #283a31;
+  --line-strong: #3b5347;
+  --green: #7ec29a;
+  --hero: #f3efe6;
+  --action: #245940;
+  --action-press: #2e684c;
+  --gold: #d8bc87;
+  --gold-rule: #d8bc87;
+  --gold-tint: rgba(216, 188, 135, 0.16);
+  --row: rgba(126, 194, 154, 0.12);
+  --flag: #e57d76;
+  --flag-soft: rgba(229, 125, 118, 0.16);
+  --press: rgba(239, 234, 224, 0.08);
+  --knob: #f7f3ea;
+  --mast: #101c16;
+  --mast-line: #2b4036;
+  --switch-off: #3b5347;
+  --stage: #09120e;
+  --stage-line: #2b4036;
+  color-scheme: dark;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+html {
+  overflow-x: clip;
+  background: var(--paper);
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  touch-action: manipulation; /* sin zoom por doble toque; el de dos dedos sigue */
+}
+html.wait body { visibility: hidden; } /* evita ver un instante en español antes de traducir */
+html.sheet-open { overflow: hidden; }
 body {
   margin: 0;
+  min-height: 100vh;
+  min-height: 100dvh;
+  overflow-x: clip;
   background: var(--paper);
   color: var(--ink);
-  font: 16px/1.45 var(--sans);
-  padding-bottom: var(--nav-h);
-  overflow-x: clip;
-}
-img, svg, video, canvas { max-width: 100%; }
-h1, h2, h3, legend {
-  font-family: var(--serif);
-  font-weight: 600;
-  letter-spacing: -0.02em;
-  line-height: 1.1;
-}
-h1 { margin: 0; font-size: clamp(28px, 4vw, 42px); }
-h2 { margin: 0 0 8px; font-size: clamp(26px, 3vw, 32px); }
-h3 { margin: 0; font-size: 18px; font-family: var(--serif); }
-p { margin: 0; }
-button, select, input { font: inherit; color: inherit; touch-action: manipulation; }
-button {
-  min-height: 44px;
-  padding: 8px 14px;
-  border: 1px solid var(--green);
-  background: transparent;
-  color: var(--green);
-  font-weight: 650;
-  border-radius: 0;
-  cursor: pointer;
-}
-button.pri { background: var(--green); color: var(--paper-2); }
-button[aria-pressed="true"] { background: var(--green); color: var(--paper-2); }
-button:hover { background: #efe8da; }
-button.pri:hover, button[aria-pressed="true"]:hover { background: var(--green-2); }
-button:disabled { opacity: 0.45; cursor: not-allowed; }
-:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
-.skip {
-  position: absolute;
-  left: 8px;
-  top: -40px;
-  background: var(--paper-2);
-  color: var(--ink);
-  padding: 8px 12px;
-  z-index: 40;
-}
-.skip:focus { top: 8px; }
-.top {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-end;
-  gap: 12px;
-  flex-wrap: wrap;
-  background: var(--green);
-  color: var(--paper-2);
-  padding: calc(14px + env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) 10px max(16px, env(safe-area-inset-left));
-}
-.eyebrow {
-  margin: 0 0 2px;
-  font-size: 11px;
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
-  color: #d7c39a;
-}
-.turn { margin-left: auto; text-align: right; min-width: 0; }
-.turn span {
-  display: block;
-  font-size: 11px;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: #d7c39a;
-}
-.turn b {
-  display: block;
-  font-weight: 650;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  max-width: min(42vw, 280px);
-}
-.tabs {
-  display: flex;
-  gap: 2px;
-  background: var(--green);
-  border-bottom: 3px solid var(--gold);
-  padding: 0 max(8px, env(safe-area-inset-right)) 0 max(8px, env(safe-area-inset-left));
-}
-.tabs button {
-  border: 0;
-  background: transparent;
-  color: #d5e6da;
-  border-radius: 0;
-  min-height: 48px;
-  padding: 8px 12px;
-}
-.tabs button:hover { background: transparent; color: #fff; }
-.tabs button.on { color: #fff; box-shadow: inset 0 -3px 0 #f4efe4; }
-.ico { width: 18px; height: 18px; display: none; }
-main {
-  max-width: 1120px;
-  margin: 0 auto;
-  padding: 16px max(16px, env(safe-area-inset-right)) 36px max(16px, env(safe-area-inset-left));
+  font: 400 1rem/1.4 var(--sans);
+  -webkit-tap-highlight-color: transparent;
+  -webkit-font-smoothing: antialiased;
 }
 [hidden] { display: none !important; }
-.lead { margin: 0 0 14px; max-width: 62ch; }
-.bay-top { display: grid; gap: 12px; align-items: start; }
-.stage-col { min-width: 0; display: grid; gap: 8px; }
-.banner {
-  margin: 0;
-  padding: 8px 0;
-  color: var(--ink);
-  font-size: 15px;
+h1, h2, h3, p, ul, ol, dl, dd, figure { margin: 0; padding: 0; }
+ul, ol { list-style: none; }
+h1, h2, h3 { font-family: var(--serif); font-weight: 600; line-height: 1.15; letter-spacing: -0.01em; }
+small { font-size: 0.8125rem; font-weight: 400; }
+button, input { font: inherit; color: inherit; }
+button { border: 0; background: none; padding: 0; margin: 0; cursor: pointer; }
+button, label, summary, .tabbar, .mast {
+  touch-action: manipulation;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
 }
-.stage {
-  position: relative;
-  background: #10241c;
-  aspect-ratio: 16 / 10;
-  min-height: 220px;
-  overflow: hidden;
-}
-.stage canvas { width: 100%; height: 100%; display: block; }
-.viewtag {
-  position: absolute;
-  z-index: 3;
-  top: 8px;
-  left: 8px;
-  margin: 0;
-  background: var(--green);
-  color: var(--paper-2);
-  font-size: 12px;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  padding: 4px 8px;
-}
-.cam {
-  display: none;
-  position: relative;
-  background: #10241c;
-  aspect-ratio: 16 / 9;
-  max-height: 240px;
-  overflow: hidden;
-}
-.cam.show { display: block; }
-.cam video, .cam canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-.cam.mirror video, .cam.mirror canvas { transform: scaleX(-1); }
-.camtag {
-  position: absolute;
-  z-index: 2;
-  top: 8px;
-  left: 8px;
-  margin: 0;
-  display: flex;
-  gap: 6px;
-  align-items: center;
-  background: var(--green);
-  color: var(--paper-2);
-  font-size: 12px;
-  letter-spacing: 0.04em;
-  padding: 4px 8px;
-}
-.dot { width: 8px; height: 8px; border-radius: 50%; background: var(--flag); }
-.readout {
-  background: var(--paper-2);
-  border: 1px solid var(--line);
-  border-top: 4px solid var(--flag);
-  padding: 14px 16px 12px;
-  min-width: 0;
-}
-.kicker {
-  margin: 0;
-  font-size: 12px;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--muted);
-}
-.carryline { display: flex; align-items: flex-end; gap: 8px; margin: 2px 0 0; }
-.carryline b {
-  font-size: clamp(64px, 12vw, 92px);
-  line-height: 0.85;
-  letter-spacing: -0.045em;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-}
-.carryline span { font-size: 22px; padding-bottom: 6px; color: var(--muted); font-variant-numeric: tabular-nums; }
-.sub { margin: 6px 0 0; font-variant-numeric: tabular-nums; font-weight: 650; }
-.metrics {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  margin-top: 12px;
-  border-top: 1px solid var(--line);
-}
-.metrics div { padding: 8px 0; border-bottom: 1px solid var(--line); min-width: 0; }
-.metrics div:nth-child(odd) { padding-right: 12px; }
-.metrics div:nth-child(even) { padding-left: 12px; border-left: 1px solid var(--line); }
-.metrics small {
-  display: block;
-  color: var(--muted);
-  font-size: 12px;
-  font-weight: 650;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-}
-.metrics b { font-size: 22px; font-variant-numeric: tabular-nums; font-weight: 700; }
-.quality, .fine { margin: 10px 0 0; color: var(--muted); font-size: 13px; }
-.actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; position: relative; }
-.actions button { flex: 1 1 140px; }
-.filepick {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  padding: 0;
-  margin: -1px;
-  overflow: hidden;
-  clip: rect(0, 0, 0, 0);
-  border: 0;
-}
-fieldset { border: 0; margin: 18px 0 0; padding: 0; min-width: 0; }
-legend { padding: 0; margin: 0 0 8px; font-size: 22px; }
-.controls, .sliders {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
-  gap: 12px;
-  align-items: end;
-}
-label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--muted); min-width: 0; }
-label output { color: var(--ink); font-size: 16px; font-weight: 700; font-variant-numeric: tabular-nums; }
-select, input[type="number"], input[type="text"] {
-  width: 100%;
-  min-height: 44px;
-  background: var(--paper-2);
-  border: 1px solid var(--line);
-  color: var(--ink);
-  padding: 8px 10px;
-  border-radius: 0;
-}
-select {
-  appearance: none;
-  padding-right: 32px;
-  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'><path d='M1 1.2 L6 6.2 L11 1.2' fill='none' stroke='%23163528' stroke-width='1.6'/></svg>");
-  background-repeat: no-repeat;
-  background-position: right 12px center;
-}
-input[type="range"] { width: 100%; height: 44px; accent-color: var(--green); margin: 0; }
-.trial { margin-top: 8px; }
-.sessionhead {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 12px;
-  flex-wrap: wrap;
-  margin-top: 22px;
-}
-.chart { margin: 0 0 12px; }
-.chart figcaption {
-  font-size: 12px;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--muted);
-  margin-bottom: 4px;
-}
-.chart svg { width: 100%; height: 88px; display: block; }
-.scroll { max-width: 100%; overflow-x: auto; }
-table { width: 100%; border-collapse: collapse; font-size: 15px; font-variant-numeric: tabular-nums; }
-th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--line); vertical-align: middle; }
-th { color: var(--muted); font-weight: 650; font-size: 13px; }
-.now {
-  color: var(--flag);
-  font-size: 11px;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  font-weight: 700;
-  margin-right: 6px;
-}
+button:disabled { opacity: 0.45; cursor: default; }
+canvas, svg, video { display: block; max-width: 100%; }
+:focus-visible { outline: 2px solid var(--gold-rule); outline-offset: 2px; }
 .vh {
   position: absolute;
   width: 1px;
   height: 1px;
-  padding: 0;
   margin: -1px;
   overflow: hidden;
-  clip: rect(0, 0, 0, 0);
+  clip-path: inset(50%);
   white-space: nowrap;
-  border: 0;
 }
-.inline { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; }
-.inline label { flex: 1 1 180px; }
-.pick { display: grid; }
-.rowbtn {
-  width: 100%;
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  gap: 12px;
+.i { width: 22px; height: 22px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linejoin: round; stroke-linecap: round; }
+.fine { color: var(--muted); font-size: 0.8125rem; }
+.eyebrow, dt, .cols {
+  color: var(--muted);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+}
+.noscript { padding: 24px 16px; }
+h3.eyebrow { font-family: var(--sans); font-weight: 600; letter-spacing: 0.09em; }
+.skip {
+  position: fixed;
+  z-index: 60;
+  top: calc(var(--safe-t) + 4px);
+  left: calc(var(--safe-l) + 8px);
+  display: flex;
   align-items: center;
-  text-align: left;
-  background: transparent;
-  color: inherit;
-  border: 0;
-  border-bottom: 1px solid var(--line);
-  border-left: 3px solid transparent;
-  border-radius: 0;
-  min-height: 72px;
-  padding: 12px 8px;
+  min-height: 44px;
+  padding: 0 16px;
+  background: var(--paper-2);
+  color: var(--ink);
+  border: 1px solid var(--line-strong);
+  transform: translateY(-200%);
 }
-.rowbtn.plain { grid-template-columns: minmax(0, 1fr) auto; }
-.rowbtn:hover { background: #efe8da; }
-.rowbtn.sel { border-left-color: var(--flag); background: var(--paper-2); }
-.rowbtn strong { display: block; font-family: var(--serif); font-size: 20px; font-weight: 600; color: var(--ink); }
-.rowbtn small { display: block; margin-top: 3px; color: var(--muted); font-size: 14px; font-weight: 400; line-height: 1.35; }
-.rowbtn .go { color: var(--green); font-weight: 700; }
-.swatch { width: 12px; align-self: stretch; }
-.s-range { background: #3f9b4b; }
-.s-chip { background: #4daa55; }
-.s-island { background: #3c9447; }
-.s-indoor { background: #1f6b3a; }
-.setup { margin: 0 0 8px; }
-.setup svg { width: 100%; max-width: 420px; height: auto; display: block; background: var(--paper-2); border: 1px solid var(--line); }
-.setup figcaption { margin-top: 8px; max-width: 62ch; }
-.steps { list-style: none; margin: 0; padding: 0; counter-reset: paso; }
-.steps li { position: relative; padding: 14px 0 14px 36px; border-top: 1px solid var(--line); }
-.steps li::before {
-  counter-increment: paso;
-  content: counter(paso);
+.skip:focus { transform: none; }
+
+/* ---------- Encabezado ---------- */
+
+.mast {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: calc(56px + var(--safe-t));
+  padding: var(--safe-t) calc(6px + var(--safe-r)) 0 calc(16px + var(--safe-l));
+  background: var(--mast);
+  color: #f7f3ea;
+  border-bottom: 1px solid var(--mast-line);
+}
+.mast-id { position: relative; flex: 1; min-width: 0; }
+.mast h1 { font-size: 1.25rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mast-sub { display: flex; color: #d7c39a; font-size: 0.75rem; min-width: 0; font-variant-numeric: tabular-nums; }
+.mast-sub span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 0 1 auto; }
+.mast-sub span:nth-child(2) { flex: none; font-weight: 600; }
+.mast-sub span + span::before { content: "·"; margin: 0 5px; }
+.mast-title {
   position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  font: 600 1.125rem/1.2 var(--sans);
+  opacity: 0;
+  transform: translateY(8px);
+}
+.mast-brand, .mast-title { transition: opacity 0.2s, transform 0.25s var(--spring); }
+.mast.scrolled .mast-brand { opacity: 0; transform: translateY(-8px); }
+.mast.scrolled .mast-title { opacity: 1; transform: none; }
+.mast-tools { display: flex; align-items: center; flex: none; }
+.tool { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 8px; flex: none; }
+.tool:active { background: rgba(247, 243, 234, 0.16); }
+
+/* ---------- Barra de pestañas ---------- */
+
+.tabbar {
+  position: fixed;
+  z-index: 20;
   left: 0;
-  top: 14px;
-  color: var(--flag);
+  right: 0;
+  bottom: 0;
+  display: flex;
+  height: var(--bar);
+  padding: 0 var(--safe-r) var(--safe-b) var(--safe-l);
+  background: var(--paper-2);
+  border-top: 1px solid var(--line);
+}
+.tabbar button {
+  flex: 1 1 0;
+  min-width: 44px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  color: var(--muted);
+  font-size: 0.6875rem;
+  font-weight: 500;
+}
+.tabbar .i { width: 25px; height: 25px; transition: transform 0.25s var(--spring); }
+.tabbar button:active .i { transform: scale(0.88); }
+.tabbar [aria-current] { color: var(--green); font-weight: 600; }
+.tabbar [aria-current] .i { stroke-width: 2; }
+.nav-brand { display: none; }
+
+/* ---------- Pantallas ---------- */
+
+main {
+  padding: 12px calc(14px + var(--safe-r)) calc(var(--bar) + 28px) calc(14px + var(--safe-l));
+  min-width: 0;
+}
+main:focus { outline: none; }
+.screen, .stack, .split, .setupcols { display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr); align-content: start; }
+.titlebar { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; padding: 4px 2px 0; }
+.bigtitle { font-size: 1.875rem; color: var(--hero); }
+.titlebar .eyebrow { margin-bottom: 3px; }
+.titlebar > span { color: var(--muted); font-size: 0.8125rem; font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; }
+
+.card {
+  background: var(--paper-2);
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  overflow: hidden;
+  min-width: 0;
+}
+.card.rule-green { border-top: 3px solid var(--green); }
+.card.rule-gold { border-top: 3px solid var(--gold-rule); }
+.pad { padding: 14px; }
+.pad > * + * { margin-top: 10px; }
+.cardhead { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 44px; padding: 0 14px; }
+.pad > .cardhead { min-height: 0; padding: 0; }
+.badge {
+  flex: none;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding: 3px 7px;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  background: var(--paper-3);
+  color: var(--muted);
+  font-size: 0.6875rem;
   font-weight: 700;
+  letter-spacing: 0.03em;
+  line-height: 1.25;
+  white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
-.steps p { margin-top: 4px; max-width: 68ch; }
-.defs { margin: 8px 0 18px; }
-.defs div { padding: 8px 0; border-top: 1px solid var(--line); }
-.defs dt { font-weight: 700; }
-.defs dd { margin: 2px 0 0; max-width: 68ch; }
-.noscript { margin: 16px; }
-@media (min-width: 900px) {
-  .bay-top { grid-template-columns: minmax(0, 1.65fr) minmax(260px, 0.8fr); }
+.badge.green { background: var(--action); border-color: var(--action); color: var(--on-action); }
+.badge.gold { background: var(--gold-tint); border-color: var(--gold-rule); color: var(--gold); }
+
+.btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 48px;
+  padding: 6px 14px;
+  border: 1px solid var(--green);
+  border-radius: 5px;
+  background: var(--paper-2);
+  color: var(--green);
+  font-size: 0.9375rem;
+  font-weight: 600;
+  line-height: 1.2;
+  text-align: center;
+  transition: transform 0.12s ease-out, background-color 0.12s;
 }
-@media (max-width: 860px) {
-  :root { --nav-h: calc(64px + env(safe-area-inset-bottom)); }
-  .stage { aspect-ratio: 4 / 3; }
-  .ico { display: block; }
-  .tabs {
-    position: fixed;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    z-index: 20;
-    border-bottom: 0;
-    border-top: 3px solid var(--gold);
-    padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
-    justify-content: space-around;
-  }
-  .tabs button {
-    flex: 1 1 0;
-    min-width: 0;
-    font-size: 11px;
-    padding: 6px 2px 8px;
-    display: flex;
+.btn:active { transform: scale(0.975); background: var(--paper-3); }
+.btn.pri { background: var(--action); border-color: var(--action); color: var(--on-action); }
+.btn.pri:active { background: var(--action-press); }
+.btn.danger { border-color: var(--flag); background: var(--flag-soft); color: var(--flag); }
+.btn.slim { width: auto; min-height: 44px; flex: none; }
+.link { min-height: 44px; min-width: 44px; padding: 0 4px; color: var(--green); font-size: 0.875rem; font-weight: 600; }
+.link.danger { color: var(--flag); }
+.link:active { opacity: 0.45; }
+
+/* Control segmentado: --n opciones, --i la elegida. El fondo se desliza bajo las etiquetas. */
+.seg {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(var(--n, 3), minmax(0, 1fr));
+  height: 44px;
+  isolation: isolate;
+}
+.seg::before { content: ""; position: absolute; z-index: -2; inset: 3px 0; background: var(--paper-3); border: 1px solid var(--line); border-radius: 8px; }
+.seg .thumb {
+  position: absolute;
+  z-index: -1;
+  top: 6px;
+  bottom: 6px;
+  left: 3px;
+  width: calc((100% - 6px) / var(--n, 3));
+  background: var(--action);
+  border-radius: 6px;
+  transform: translateX(calc(var(--i, 0) * 100%));
+  transition: transform 0.3s var(--spring);
+}
+.seg label { display: grid; place-items: center; min-width: 44px; height: 44px; cursor: pointer; }
+.seg input { position: absolute; opacity: 0; pointer-events: none; }
+.seg label span { max-width: 100%; padding: 0 3px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.8125rem; font-weight: 600; transition: color 0.2s, opacity 0.1s; }
+.seg label:active span { opacity: 0.55; }
+.seg input:checked + span { color: var(--on-action); }
+.seg input:focus-visible + span { outline: 2px solid var(--gold-rule); outline-offset: 4px; border-radius: 3px; }
+.mast .seg { --n: 2; width: 88px; }
+.mast .seg::before { background: rgba(16, 36, 28, 0.55); border-color: rgba(215, 195, 154, 0.4); }
+.mast .thumb, .stage .thumb { background: #f7f3ea; }
+.mast .seg input:checked + span, .stage .seg input:checked + span { color: #10241c; }
+
+/* Interruptor */
+.switch { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 48px; cursor: pointer; }
+.switch input {
+  appearance: none;
+  -webkit-appearance: none;
+  position: relative;
+  flex: none;
+  width: 51px;
+  height: 31px;
+  margin: 0;
+  border-radius: 16px;
+  background: var(--switch-off);
+  transition: background-color 0.25s;
+  cursor: pointer;
+}
+.switch input::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 27px;
+  height: 27px;
+  border-radius: 14px;
+  background: var(--knob);
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.25);
+  transition: transform 0.28s var(--spring), width 0.2s;
+}
+.switch input:checked { background: var(--action-press); }
+.switch input:checked::after { transform: translateX(20px); }
+.switch:active input::after { width: 32px; }
+.switch:active input:checked::after { transform: translateX(15px); }
+
+/* Deslizador: --p es lo recorrido */
+.slider { display: grid; grid-template-columns: 1fr auto; font-size: 0.875rem; color: var(--muted); }
+.slider output { color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; }
+input[type="range"] {
+  grid-column: 1 / -1;
+  appearance: none;
+  -webkit-appearance: none;
+  width: 100%;
+  height: 44px;
+  margin: 0;
+  background: none;
+  cursor: pointer;
+  touch-action: pan-y;
+}
+input[type="range"]::-webkit-slider-runnable-track {
+  height: 5px;
+  border-radius: 3px;
+  background: linear-gradient(to right, var(--green) var(--p, 0%), var(--line) var(--p, 0%));
+}
+input[type="range"]::-moz-range-track { height: 5px; border-radius: 3px; background: var(--line); }
+input[type="range"]::-moz-range-progress { height: 5px; border-radius: 3px; background: var(--green); }
+input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 28px;
+  height: 28px;
+  margin-top: -11.5px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--knob);
+  box-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.12), 0 3px 8px rgba(0, 0, 0, 0.24);
+}
+input[type="range"]::-moz-range-thumb { width: 28px; height: 28px; border: 0; border-radius: 50%; background: var(--knob); box-shadow: 0 3px 8px rgba(0, 0, 0, 0.24); }
+
+/* Fila de fichas que se desplaza hacia los lados dentro de su caja */
+.rail { display: flex; gap: 7px; margin: 0 -14px; padding: 2px 14px; overflow: auto hidden; overscroll-behavior-x: contain; scrollbar-width: none; }
+.rail::-webkit-scrollbar { display: none; width: 0; height: 0; }
+#clubs { min-height: 54px; } /* el alto de las fichas, que llegan con los módulos */
+.chip {
+  flex: none;
+  display: grid;
+  place-items: center;
+  align-content: center;
+  min-width: 56px;
+  min-height: 50px;
+  padding: 4px 9px;
+  background: var(--paper-2);
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  transition: transform 0.12s ease-out;
+}
+.chip b { font-size: 0.9375rem; line-height: 1.2; }
+.chip small { font-size: 0.6875rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.chip.flat { display: flex; align-items: baseline; align-content: normal; gap: 6px; min-height: 44px; padding: 11px 12px; }
+.chip[aria-pressed="true"] { background: var(--action); border-color: var(--action); color: var(--on-action); }
+.chip[aria-pressed="true"] small { color: inherit; opacity: 0.85; }
+.chip:active { transform: scale(0.94); }
+
+/* ---------- Medir ---------- */
+
+.cam { display: none; position: relative; aspect-ratio: 16 / 10; max-height: 46vh; width: 100%; overflow: hidden; background: #10241c; border: 1px solid var(--stage-line); border-radius: 5px; }
+.cam.show { display: block; }
+.cam video, .cam canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.cam video { object-fit: cover; }
+.cam.mirror video { transform: scaleX(-1); } /* la guía ya se calcula en espejo */
+.camtag, .camhint { position: absolute; color: #f7f3ea; background: rgba(16, 36, 28, 0.84); font-size: 0.75rem; font-weight: 600; }
+.camtag { top: 10px; left: 10px; display: flex; align-items: center; gap: 6px; padding: 5px 9px; border-radius: 3px; }
+.camtag i { width: 8px; height: 8px; border-radius: 50%; background: var(--stage-flag); }
+.camhint { left: 0; right: 0; bottom: 5px; padding: 5px 12px; font-weight: 500; }
+.cam .tool { position: absolute; top: 4px; right: 4px; color: #f7f3ea; background: rgba(16, 36, 28, 0.72); }
+
+.stage {
+  position: relative;
+  aspect-ratio: 4 / 3;
+  min-height: 250px;
+  max-height: max(250px, 52vh);
+  width: 100%;
+  overflow: hidden;
+  background: var(--stage);
+  border: 1px solid var(--stage-line);
+  border-radius: 5px;
+  color: #f7f3ea;
+}
+.stage canvas { width: 100%; height: 100%; }
+.stage .gl, .stage #plot { position: absolute; inset: 0; }
+.stage #plot { touch-action: pan-y; cursor: crosshair; }
+.stagebar { position: absolute; top: 5px; left: 8px; right: 8px; display: flex; align-items: center; justify-content: space-between; gap: 8px; pointer-events: none; }
+.stagebar > * { pointer-events: auto; }
+.stagetag { display: flex; flex-wrap: wrap; gap: 0 6px; min-width: 0; padding: 4px 8px; background: rgba(16, 36, 28, 0.86); border: 1px solid rgba(215, 195, 154, 0.32); border-radius: 3px; font-size: 0.6875rem; font-weight: 600; line-height: 1.35; }
+.stagetag b { color: #d7c39a; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.stage .seg { flex: none; width: 186px; }
+.stage .seg::before { background: rgba(16, 36, 28, 0.88); border-color: rgba(215, 195, 154, 0.35); }
+.stage .seg span { font-size: 0.75rem; }
+.stageview {
+  position: absolute;
+  left: 8px;
+  bottom: 8px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 11px 0 9px;
+  background: rgba(16, 36, 28, 0.86);
+  border: 1px solid rgba(215, 195, 154, 0.32);
+  border-radius: 5px;
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+.stageview:active { background: #1f4a36; }
+.stageprompt { position: absolute; left: 12px; right: 12px; top: 58px; text-align: center; font-size: 0.8125rem; font-weight: 500; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.75); pointer-events: none; }
+
+.readout { border-top: 3px solid var(--green); }
+.readout.warn { border-top-color: var(--flag); }
+.readtop { padding: 10px 14px 10px; }
+.readtop .badges { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; min-width: 0; min-height: 22px; }
+.readtop .cardhead { min-height: 0; padding: 0; }
+.hero { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; margin-top: 4px; font-variant-numeric: tabular-nums; }
+.hero-num { display: flex; align-items: baseline; gap: 7px; }
+.hero-num b { font: 700 4rem/0.95 var(--serif); letter-spacing: -0.03em; color: var(--hero); }
+.hero-num span { font: 600 1.25rem/1 var(--serif); color: var(--muted); }
+.hero-side { display: grid; justify-items: end; gap: 3px; min-width: 0; text-align: right; font-size: 0.8125rem; font-weight: 600; color: var(--gold); }
+.hero-side p { display: flex; align-items: baseline; gap: 6px; color: var(--ink); }
+.hero-side p b { font-size: 1.125rem; }
+.hero-side #readExtra { display: grid; justify-items: end; }
+.hero-side #readExtra span { max-width: 44vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1px; background: var(--line); border-block: 1px solid var(--line); }
+.metrics > div { background: var(--paper-2); padding: 9px 6px 9px 12px; min-width: 0; }
+.metrics dt { letter-spacing: 0.05em; white-space: nowrap; }
+.metrics dt i { color: var(--gold); font-style: normal; text-transform: none; letter-spacing: 0; }
+.metrics dd { margin-top: 2px; font-size: 1.0625rem; font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.tempo { position: relative; display: flex; flex-wrap: wrap; justify-content: space-between; margin: 12px 14px; padding-top: 14px; }
+.tempo::before { content: ""; position: absolute; inset: 0 0 auto; height: 9px; background: var(--gold-rule); }
+.tempo-back { position: absolute; top: 0; left: 0; height: 9px; background: var(--action-press); }
+.tempo-ref { position: absolute; top: -3px; left: 75%; width: 2px; height: 15px; background: var(--ink); }
+.tempo small { color: var(--muted); font-size: 0.75rem; }
+.readnote { padding: 9px 14px 11px; background: var(--paper-3); }
+.readnote .status { font-size: 0.875rem; font-weight: 500; }
+.readnote .fine { margin-top: 4px; font-size: 0.75rem; }
+.warn .readnote { background: var(--flag-soft); }
+.warn .status { color: var(--flag); }
+
+.clubhead { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; margin-bottom: 6px; padding: 0 2px; }
+.clubhead b { font-size: 0.8125rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+.capture { position: relative; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+
+.fold > summary { display: flex; align-items: center; gap: 10px; min-height: 56px; padding: 8px 14px; cursor: pointer; list-style: none; }
+.fold > summary::-webkit-details-marker { display: none; }
+.fold > summary:active { background: var(--press); }
+.fold > summary > .i:first-child { color: var(--green); }
+.fold > summary > span { flex: 1; min-width: 0; }
+.fold > summary .badge { flex: none; }
+.fold > summary b { display: block; min-height: 1.4em; margin-top: 2px; font-size: 0.8125rem; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.fold > summary > .i:last-child { width: 18px; color: var(--muted); transition: transform 0.25s var(--spring); }
+.fold[open] > summary > .i:last-child { transform: rotate(180deg); }
+.fold > .pad { border-top: 1px solid var(--line); }
+.field > .eyebrow { margin-bottom: 4px; }
+.field > .fine { margin-top: 5px; }
+
+/* ---------- Sesión ---------- */
+
+#sessionBody { display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr); align-items: start; }
+.summary { display: grid; grid-template-columns: 1fr 1fr; gap: 1px; background: var(--line); }
+.summary > div { background: var(--paper-2); padding: 11px 10px 12px 14px; min-width: 0; }
+.summary dd { margin-top: 3px; font: 700 1.5rem/1.1 var(--serif); color: var(--hero); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.summary small { display: block; margin-top: 4px; font: 400 0.75rem/1.3 var(--sans); color: var(--muted); white-space: normal; }
+.empty h3 { display: flex; align-items: center; gap: 8px; font-size: 1.125rem; }
+.empty h3 .i { color: var(--green); }
+
+.charthead { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; padding: 6px 14px; }
+.charthead .seg { --n: 2; width: 208px; }
+.chartbox { background: var(--stage); border-block: 1px solid var(--stage-line); }
+.chart { width: 100%; height: 250px; touch-action: pan-y; cursor: crosshair; -webkit-user-select: none; user-select: none; }
+.ch-t { fill: rgba(247, 243, 234, 0.82); font: 500 11px var(--sans); font-variant-numeric: tabular-nums; }
+.ch-gold { fill: #d7c39a; }
+.ch-dim { fill: rgba(247, 243, 234, 0.6); }
+.ch-grid { stroke: rgba(247, 243, 234, 0.13); }
+.ch-axis { stroke: rgba(247, 243, 234, 0.36); stroke-dasharray: 4 4; }
+.ch-avg { stroke: #d7c39a; stroke-width: 1.4; stroke-dasharray: 5 4; }
+.ch-rule { stroke: rgba(247, 243, 234, 0.6); }
+.ch-line { fill: none; stroke: #f7f3ea; stroke-width: 2.2; stroke-linejoin: round; stroke-linecap: round; }
+.ch-area { fill: rgba(215, 195, 154, 0.13); }
+.ch-oval { fill: rgba(215, 195, 154, 0.12); stroke: rgba(215, 195, 154, 0.5); stroke-dasharray: 3 3; }
+.ch-dot { fill: #d7c39a; stroke: #10241c; }
+.ch-hollow { fill: #10241c; stroke: #d7c39a; stroke-width: 1.6; }
+.ch-last { fill: #c9463e; stroke: #f7f3ea; stroke-width: 1.6; }
+.ch-sel { fill: rgba(247, 243, 234, 0.16); stroke: #f7f3ea; stroke-width: 1.4; }
+.chartread { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 60px; padding: 8px 14px; }
+.chartread span { min-width: 0; }
+.chartread b { display: block; font-size: 0.9375rem; font-variant-numeric: tabular-nums; }
+.chartread small { color: var(--muted); font-variant-numeric: tabular-nums; }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 14px; padding: 0 14px 12px; color: var(--muted); font-size: 0.75rem; }
+.legend span::before { content: ""; display: inline-block; width: 9px; height: 9px; margin-right: 5px; border-radius: 50%; background: var(--k); vertical-align: -0.5px; }
+.legend .dash::before { width: 14px; height: 0; border-radius: 0; background: none; border-top: 2px dashed var(--gold-rule); vertical-align: 3px; }
+.legend p { flex-basis: 100%; }
+
+.cols, .clubrow { display: grid; grid-template-columns: 52px 38px repeat(3, minmax(0, 1fr)); gap: 0 6px; align-items: center; padding: 0 14px; text-align: right; }
+.cols { padding-block: 7px; background: var(--paper-3); border-block: 1px solid var(--line); letter-spacing: 0.04em; }
+.cols > :first-child { text-align: left; }
+.clubrow { width: 100%; min-height: 58px; padding-block: 8px; font-size: 0.875rem; font-variant-numeric: tabular-nums; color: var(--muted); }
+.clubrow b, .clubrow b + span { color: var(--ink); }
+.clubrow:active, .shotrow:active, .row:active, .player .who:active { background: var(--press); }
+.clubtag { justify-self: start; max-width: 52px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 3px 7px; border-radius: 3px; background: var(--action); color: var(--on-action); font-weight: 700; }
+.rule { position: relative; grid-column: 1 / -1; height: 10px; margin-top: 7px; border-bottom: 1px solid var(--line-strong); }
+.rule i { position: absolute; bottom: 0; height: 5px; min-width: 2px; background: var(--gold-rule); opacity: 0.75; }
+.rule em { position: absolute; bottom: 0; width: 2px; height: 10px; margin-left: -1px; background: var(--flag); }
+li + li { border-top: 1px solid var(--line); }
+
+.shot { display: flex; align-items: stretch; }
+.shot.now, .player.now { background: var(--row); }
+.shotrow { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; min-height: 62px; padding: 9px 0 9px 14px; text-align: left; font-variant-numeric: tabular-nums; }
+.shotrow small { color: var(--muted); font-size: 0.75rem; }
+.num { width: 28px; flex: none; color: var(--muted); font-size: 0.75rem; font-weight: 600; }
+.what { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.lead em { font-style: normal; font-weight: 600; font-size: 0.8125rem; color: var(--green); }
+.lead b { font-size: 1.0625rem; }
+.lead b, .lead small { white-space: nowrap; }
+.facts span { display: block; } /* cada dato lleva espacios duros: solo se parte entre datos */
+.tags { flex: none; display: grid; justify-items: end; gap: 4px; }
+.tags .won { color: var(--green); font-weight: 700; }
+.x { width: 44px; height: auto; min-height: 44px; color: var(--muted); }
+.x .i { width: 16px; height: 16px; }
+.x:active { background: var(--press); }
+
+/* ---------- Juegos, Campos y Turnos ---------- */
+
+.row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 12px; width: 100%; min-height: 72px; padding: 12px 14px; text-align: left; }
+.row[aria-pressed="true"] { background: var(--row); box-shadow: inset 4px 0 0 var(--green); }
+.row > .i { width: 26px; height: 26px; color: var(--green); }
+.rowtext { min-width: 0; }
+.rowtext strong { display: block; font: 600 1.0625rem/1.25 var(--serif); }
+.rowtext small { display: block; margin-top: 3px; color: var(--muted); line-height: 1.35; }
+.row .badge { white-space: normal; max-width: 92px; text-align: center; }
+.gamepanel h3 { font-size: 1.375rem; color: var(--hero); }
+.aim { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 10px; background: var(--paper-3); border-radius: 3px; font-size: 0.875rem; font-variant-numeric: tabular-nums; }
+.aim .i { width: 18px; color: var(--flag); }
+.aim > :last-child { margin-left: auto; }
+.aim span { color: var(--gold); font-weight: 600; }
+.ladder { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
+.ladder li { border: 0; padding: 6px; text-align: center; border-radius: 3px; background: var(--paper-3); color: var(--muted); font-size: 0.8125rem; font-weight: 700; }
+.ladder .done { background: var(--gold-tint); color: var(--green); }
+.ladder .on { background: var(--action); color: var(--on-action); }
+
+.course { grid-template-columns: minmax(0, 1fr) auto; gap: 10px; padding: 0 0 14px; }
+.course[aria-pressed="true"] { box-shadow: inset 0 0 0 2px var(--green); }
+.plate { grid-column: 1 / -1; height: 112px; overflow: hidden; }
+.plate svg { width: 100%; height: 100%; }
+.course .rowtext { padding-left: 14px; }
+.course .badge { margin-right: 14px; align-self: start; margin-top: 3px; }
+.course .flags { color: var(--ink); font-variant-numeric: tabular-nums; }
+
+.addrow { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; margin-top: 8px; }
+.addrow .btn { width: auto; }
+input[type="text"] {
+  width: 100%;
+  min-height: 48px;
+  padding: 0 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: 5px;
+  background: var(--paper-3);
+  font-size: max(16px, 1rem); /* menos de 16 px hace zoom en iPhone */
+}
+.players .cols, .player { display: grid; grid-template-columns: minmax(0, 1fr) 42px 66px 40px 44px; align-items: center; gap: 0 4px; padding-inline: 14px 0; text-align: right; }
+.player { min-height: 60px; font-variant-numeric: tabular-nums; }
+.player > span { font-size: 0.875rem; color: var(--muted); }
+.player > b { font-size: 1.0625rem; color: var(--hero); }
+.player .who { display: flex; align-items: center; gap: 10px; min-height: 60px; min-width: 0; margin-left: -14px; padding-left: 14px; text-align: left; }
+.player .rowtext strong { font: 500 1rem/1.25 var(--sans); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.player .rowtext small { margin: 0; color: var(--green); font-weight: 600; font-size: 0.75rem; }
+.now .rowtext strong { font-weight: 700; }
+.pip { flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--line-strong); }
+.now .pip { background: var(--green); }
+
+/* ---------- Hojas y avisos ---------- */
+
+dialog { color: var(--ink); border: 0; padding: 0; }
+.sheet {
+  position: fixed;
+  inset: auto 0 0;
+  width: 100%;
+  max-width: 100%;
+  max-height: calc(100% - var(--safe-t) - 18px);
+  margin: 0 auto;
+  background: var(--paper);
+  border-radius: 14px 14px 0 0;
+  overflow: hidden;
+  transform: translateY(100%);
+  transition: transform 0.32s var(--spring);
+}
+.sheet[open] { display: flex; flex-direction: column; }
+.sheet.in { transform: none; }
+.sheet.dragging { transition: none; }
+.sheet::backdrop, .alert::backdrop { background: rgba(6, 14, 10, 0.5); }
+.sheet::backdrop { opacity: 0; transition: opacity 0.3s; }
+.sheet.in::backdrop { opacity: 1; }
+.sheet-head { position: relative; flex: none; display: flex; align-items: center; justify-content: space-between; padding: 14px calc(8px + var(--safe-r)) 4px calc(16px + var(--safe-l)); border-bottom: 1px solid var(--line); touch-action: none; cursor: grab; }
+.sheet-head::before { content: ""; position: absolute; top: 6px; left: 50%; width: 38px; height: 5px; margin-left: -19px; border-radius: 3px; background: var(--line-strong); }
+.sheet-head h2 { font-size: 1.3125rem; color: var(--hero); }
+.sheet-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 16px calc(16px + var(--safe-r)) calc(28px + var(--safe-b)) calc(16px + var(--safe-l)); }
+.sheet-body > * + * { margin-top: 18px; }
+
+.alert { width: min(300px, calc(100% - 32px)); margin: auto; border-radius: 14px; background: var(--paper-2); text-align: center; overflow: hidden; }
+.alert[open] { animation: pop 0.22s var(--spring); }
+@keyframes pop { from { opacity: 0; transform: scale(1.12); } }
+.alert h2 { padding: 20px 16px 0; font: 600 1.0625rem/1.3 var(--sans); }
+.alert p { padding: 6px 16px 18px; font-size: 0.8125rem; }
+.alert div { display: grid; grid-template-columns: 1fr 1fr; border-top: 1px solid var(--line); }
+.alert button { min-height: 48px; padding: 4px 8px; font-size: 1rem; color: var(--green); }
+.alert button + button { border-left: 1px solid var(--line); color: var(--flag); font-weight: 600; }
+.alert button:active { background: var(--press); }
+
+.setup svg { width: 100%; max-width: 460px; height: auto; border: 1px solid var(--line); background: var(--paper-2); }
+.setup figcaption { margin-top: 8px; font-size: 0.875rem; }
+.guide li { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 2px 12px; padding: 14px; }
+.guide .i { grid-row: span 2; color: var(--green); }
+.guide h3 { font-size: 1.0625rem; color: var(--hero); }
+.guide p { font-size: 0.875rem; }
+.sheet-body h3.part { font-size: 1.25rem; color: var(--hero); }
+.defs div { padding: 10px 14px; }
+.defs div + div { border-top: 1px solid var(--line); }
+.defs dt { color: var(--ink); }
+.defs dd { margin-top: 2px; font-size: 0.875rem; }
+table { width: 100%; border-collapse: collapse; font-size: 0.8125rem; font-variant-numeric: tabular-nums; }
+th, td { padding: 9px 6px; text-align: right; border-top: 1px solid var(--line); }
+thead th { border-top: 0; background: var(--paper-3); color: var(--muted); }
+th:first-child { padding-left: 14px; text-align: left; font-weight: 600; }
+td:last-child, th:last-child { padding-right: 14px; }
+
+/* ---------- Pantallas angostas ---------- */
+
+@media (max-width: 359px) {
+  .mast { padding-left: calc(10px + var(--safe-l)); }
+  .mast h1 { font-size: 1.0625rem; }
+  .mast .seg label { min-width: 0; }
+  .stagetag span { display: none; }
+  .stagetag:not(:has(b)) { visibility: hidden; }
+  .hero-num b { font-size: 3.25rem; }
+  .btn { padding-inline: 8px; }
+}
+
+/* ---------- iPad: columna de navegación y contenido en dos columnas ---------- */
+
+@media (min-width: 760px) {
+  body { display: grid; grid-template: "nav mast" auto "nav main" 1fr / auto minmax(0, 1fr); }
+  .mast { grid-area: mast; padding-left: 24px; padding-right: calc(16px + var(--safe-r)); }
+  main { grid-area: main; padding: 20px calc(24px + var(--safe-r)) calc(36px + var(--safe-b)) 24px; }
+  .tabbar {
+    grid-area: nav;
+    position: sticky;
+    top: 0;
+    right: auto;
+    bottom: auto;
     flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 2px;
-    box-shadow: none;
+    width: calc(92px + var(--safe-l));
+    height: 100vh;
+    height: 100dvh;
+    padding: calc(10px + var(--safe-t)) 8px var(--safe-b) calc(8px + var(--safe-l));
+    gap: 4px;
+    overflow-y: auto;
+    border-top: 0;
+    border-right: 1px solid var(--line);
   }
-  .tabs button.on { box-shadow: inset 0 3px 0 var(--gold); }
-  .actions button { flex: 1 1 calc(50% - 8px); }
-  table.rtable, table.rtable tbody { display: block; }
-  table.rtable thead {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip: rect(0 0 0 0);
-  }
-  table.rtable tr { display: block; padding: 10px 0; border-bottom: 1px solid var(--line); }
-  table.rtable td {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 12px;
-    padding: 3px 0;
-    border: 0;
-    text-align: right;
-  }
-  table.rtable td::before {
-    content: attr(data-l);
-    color: var(--muted);
-    font-size: 13px;
-    text-align: left;
-  }
-  table.rtable td[data-l=""]::before { content: none; }
+  .tabbar button { flex: 0 0 auto; min-height: 58px; border-radius: 6px; }
+  .tabbar [aria-current] { background: var(--row); }
+  .bigtitle { font-size: 2.125rem; }
+  .screen { gap: 18px; }
+  .rail { margin: 0; padding: 2px 0; }
+  .stage { aspect-ratio: 16 / 9; max-height: max(260px, 58vh); }
+  .chart { height: 310px; }
+  .facts span { display: inline; }
+  .facts span + span::before { content: " · "; }
+  .setupcols, #sessionBody, .split { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 18px; align-items: start; }
+  #sessionBody > .rail, #sessionBody > .wide { grid-column: 1 / -1; }
+  .split > .gamepanel { order: 2; position: sticky; top: 76px; }
+  .courses { display: grid; grid-template-columns: 1fr 1fr; }
+  .courses li + li { border-top: 0; }
+  .courses li:nth-child(n + 3) { border-top: 1px solid var(--line); }
+  .courses li:nth-child(even) { border-left: 1px solid var(--line); }
+  .plate { height: 150px; }
+  .sheet { width: 580px; inset: 0; margin: auto; max-height: min(82%, 780px); height: fit-content; border-radius: 14px; transform: translateY(100vh); }
 }
-@media (max-width: 600px) {
-  .turn b { max-width: 46vw; }
+@media (min-width: 1100px) {
+  .tabbar { width: 232px; padding-inline: 12px; background: var(--mast); border-right-color: var(--mast-line); }
+  .nav-brand { display: block; padding: 8px 12px 18px; color: #f7f3ea; font: 600 1.375rem/1.2 var(--serif); }
+  .tabbar button { flex-direction: row; justify-content: flex-start; gap: 12px; min-height: 48px; padding: 0 12px; font-size: 0.9375rem; color: #d5e0d8; }
+  .tabbar [aria-current] { background: rgba(215, 195, 154, 0.18); color: #fff; box-shadow: inset 3px 0 0 #d7c39a; }
+  main { padding-inline: 32px; max-width: 1320px; width: 100%; }
+  .mast { padding-left: 32px; }
+  .measure { grid-template-columns: minmax(0, 1.65fr) minmax(330px, 1fr); align-items: start; gap: 22px; }
+  .measure > .vh { grid-column: 1 / -1; }
+  .setupcols { grid-template-columns: minmax(0, 1fr); }
+  .rail.wrap { flex-wrap: wrap; }
+  .rail.wrap .chip { flex: 1 0 21%; }
+  .chart { height: 350px; }
+}
+/* Teléfono acostado: la altura es para el contenido. */
+@media (max-height: 500px) {
+  .mast { position: static; }
+  .stage { min-height: 200px; max-height: max(200px, 78vh); }
+  .tabbar button { min-height: 50px; }
+  .split > .gamepanel { position: static; }
+}
+
+@media (hover: hover) {
+  .btn:hover, .chip:hover { border-color: var(--gold-rule); }
+  .row:hover, .shotrow:hover, .clubrow:hover { background: var(--press); }
 }
 @media (prefers-reduced-motion: reduce) {
-  * { scroll-behavior: auto !important; }
+  *, *::before, *::after, ::backdrop { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; }
 }
 </style>
 </head>
 <body>
-<a class="skip" href="#contenido">Saltar al contenido</a>
-<header class="top">
-  <div class="brand">
-    <p class="eyebrow">Práctica</p>
-    <h1>Golf Monitor</h1>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-scope" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><path d="M12 2.5v5M12 16.5v5M2.5 12h5M16.5 12h5"/><circle cx="12" cy="12" r=".9" fill="currentColor"/></symbol>
+  <symbol id="i-chart" viewBox="0 0 24 24"><path d="M4 3.5V20h16.5"/><path d="M7.5 15.5l3.6-5 3.6 2.6 4.6-6.6"/><circle cx="19.3" cy="6.5" r="1.4" fill="currentColor"/></symbol>
+  <symbol id="i-flag" viewBox="0 0 24 24"><path d="M8 20.5V3.5"/><path d="M8 3.5l10.5 2.2v3.8L8 11.6z"/><path d="M4 20.5c2.4-1.3 8.6-1.3 11 0"/></symbol>
+  <symbol id="i-hole" viewBox="0 0 24 24"><path d="M7 21c-3.6-1.4-1.4-5 .6-7.3S8.6 9 10 6.3s5-4 7.8-2 1.8 6.2-.8 7.6-2.6 3-3.6 5.4S10 22 7 21z"/><path d="M14.8 10V5.6l3 .9-3 1"/><path d="M6.7 18.3h2"/></symbol>
+  <symbol id="i-players" viewBox="0 0 24 24"><circle cx="8.5" cy="8" r="3"/><path d="M2.8 19.5c.5-4 2.7-6 5.7-6s5.2 2 5.7 6"/><path d="M14.5 5.4a3 3 0 0 1 0 5.2M16.3 13.9c2.6.5 4.4 2.4 4.9 5.6"/></symbol>
+  <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 7h8.5M17.5 7H20M4 17h2.5M11.5 17H20"/><circle cx="15" cy="7" r="2.4"/><circle cx="9" cy="17" r="2.4"/></symbol>
+  <symbol id="i-book" viewBox="0 0 24 24"><path d="M5 3.5h14v17H5zM8 3.5v17"/><path d="M11.3 9.4c.1-2.9 4.6-2.7 4.5 0-.1 1.7-2.2 1.7-2.2 3.5"/><circle cx="13.6" cy="16" r=".6" fill="currentColor"/></symbol>
+  <symbol id="i-camera" viewBox="0 0 24 24"><path d="M3.5 8h4L9 5.5h6L16.5 8h4v11h-17z"/><circle cx="12" cy="13.2" r="3.3"/></symbol>
+  <symbol id="i-film" viewBox="0 0 24 24"><path d="M3.5 5h17v14h-17zM7.5 5v14M16.5 5v14M3.5 9.7h4M3.5 14.3h4M16.5 9.7h4M16.5 14.3h4"/></symbol>
+  <symbol id="i-stop" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M9 9h6v6H9z" fill="currentColor"/></symbol>
+  <symbol id="i-flip" viewBox="0 0 24 24"><path d="M4.5 11a7.6 7.6 0 0 1 13.2-4.2M19.5 13a7.6 7.6 0 0 1-13.2 4.2"/><path d="M18.3 3v4.2h-4.2M5.7 21v-4.2h4.2"/></symbol>
+  <symbol id="i-chevron" viewBox="0 0 24 24"><path d="M5.5 9l6.5 6.5L18.5 9"/></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+  <symbol id="i-view" viewBox="0 0 24 24"><path d="M2.8 12S6.3 6 12 6s9.2 6 9.2 6-3.5 6-9.2 6-9.2-6-9.2-6z"/><circle cx="12" cy="12" r="2.6"/></symbol>
+  <symbol id="i-ball" viewBox="0 0 24 24"><circle cx="12" cy="10" r="6.5"/><path d="M8.5 19h7M10.3 19l1.2 2.5h1l1.2-2.5"/><path d="M10 8h.01M13.5 7.5h.01M11.8 10.5h.01M15 10.8h.01M9 11.5h.01"/></symbol>
+  <symbol id="i-rings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/></symbol>
+  <symbol id="i-steps" viewBox="0 0 24 24"><path d="M3.5 20.5h5v-4.5h5v-4.5h7"/><path d="M17.5 11.5v-8l-4 1.5 4 1.5"/></symbol>
+  <symbol id="i-speed" viewBox="0 0 24 24"><path d="M4.6 18.5a9 9 0 1 1 14.8 0"/><path d="M12 13.5l4-5"/><circle cx="12" cy="13.5" r="1.3" fill="currentColor"/><path d="M6 13h.8M17.2 13h.8M12 6.5v.8"/></symbol>
+  <symbol id="i-tempo" viewBox="0 0 24 24"><path d="M9 3.5h6l3.5 17h-13z"/><path d="M6.7 15.5h10.6M12 15.5l6.5-10"/><circle cx="16.3" cy="8.9" r="1.3" fill="currentColor"/></symbol>
+  <symbol id="i-next" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M8 12h8M12.8 8.7L16 12l-3.2 3.3"/></symbol>
+  <symbol id="i-reset" viewBox="0 0 24 24"><path d="M5.5 8.5A7.8 7.8 0 1 1 4.3 13"/><path d="M5 4v4.7h4.7"/></symbol>
+  <symbol id="i-phone" viewBox="0 0 24 24"><path d="M5 4h14v9H5zM12 13v3M12 16l-5 5M12 16l5 5M12 16v5"/><circle cx="16" cy="8.5" r="1" fill="currentColor"/></symbol>
+  <symbol id="i-net" viewBox="0 0 24 24"><path d="M4 21V3.5h16V21M4 8h16M4 12.5h16M4 17h16M8 3.5V17M12 3.5V17M16 3.5V17"/></symbol>
+  <symbol id="i-house" viewBox="0 0 24 24"><path d="M3.5 11.5L12 4l8.5 7.5M6 9.8V20h12V9.8"/><path d="M10 20v-5.5h4V20"/></symbol>
+  <symbol id="i-ruler" viewBox="0 0 24 24"><path d="M2.5 8.5h19v7h-19zM6.3 8.5V12M10.1 8.5v2.3M13.9 8.5V12M17.7 8.5v2.3"/></symbol>
+  <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3l7.5 2.5v6c0 4.7-3 7.8-7.5 9.5-4.5-1.7-7.5-4.8-7.5-9.5v-6z"/><path d="M8.5 11.8l2.5 2.5 4.5-4.8"/></symbol>
+</svg>
+
+<a class="skip" href="#contenido" data-t="skip">Saltar al contenido</a>
+
+<header class="mast" id="mast">
+  <div class="mast-id">
+    <div class="mast-brand">
+      <h1>Golf Monitor</h1>
+      <p class="mast-sub" id="mastSub">—</p>
+    </div>
+    <p class="mast-title" id="mastTitle" aria-hidden="true"></p>
   </div>
-  <p class="turn" id="turnTag"><span>Turno</span> <b id="turnName">Jugador 1</b></p>
+  <div class="mast-tools">
+    <div class="seg" id="unitSeg"></div>
+    <button type="button" class="tool" id="openSettings" aria-haspopup="dialog" data-t-label="settingsTitle" aria-label="Ajustes"><svg class="i" aria-hidden="true"><use href="#i-sliders"/></svg></button>
+    <button type="button" class="tool" id="openHelp" aria-haspopup="dialog" data-t-label="helpTitle" aria-label="Guía de campo"><svg class="i" aria-hidden="true"><use href="#i-book"/></svg></button>
+  </div>
 </header>
-<nav class="tabs" id="tabs" aria-label="Secciones">
-  <button type="button" data-t="monitor" class="on" aria-current="page">
-    <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.2" fill="none" stroke="currentColor" stroke-width="1.7"/></svg>
-    Medir
-  </button>
-  <button type="button" data-t="juegos">
-    <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 20 V5 h9 l-2 3.2 H6" fill="none" stroke="currentColor" stroke-width="1.7"/></svg>
-    Juegos
-  </button>
-  <button type="button" data-t="campos">
-    <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 16 h18 M4 16 V12 l4-3 4 2 4-4 4 3 v6" fill="none" stroke="currentColor" stroke-width="1.7"/></svg>
-    Campos
-  </button>
-  <button type="button" data-t="jugadores">
-    <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="9" r="2.2" fill="none" stroke="currentColor" stroke-width="1.7"/><circle cx="16" cy="9" r="2.2" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M4 18c.6-2.4 2.2-3.5 4-3.5s3.4 1.1 4 3.5 M12 18c.6-2.4 2.2-3.5 4-3.5s3.4 1.1 4 3.5" fill="none" stroke="currentColor" stroke-width="1.7"/></svg>
-    Turnos
-  </button>
-  <button type="button" data-t="ayuda">
-    <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M12 16.2 v.2 M12 7.6 a2.4 2.4 0 0 1 1.2 4.5 c-.7.4-1.2.8-1.2 1.7" fill="none" stroke="currentColor" stroke-width="1.7"/></svg>
-    Ayuda
-  </button>
+
+<nav class="tabbar" id="tabs" data-t-label="sections" aria-label="Secciones">
+  <p class="nav-brand" aria-hidden="true">Golf Monitor</p>
+  <button type="button" data-tab="monitor" aria-current="page"><svg class="i" aria-hidden="true"><use href="#i-scope"/></svg><span data-t="tabMeasure">Medir</span></button>
+  <button type="button" data-tab="sesion"><svg class="i" aria-hidden="true"><use href="#i-chart"/></svg><span data-t="tabSession">Sesión</span></button>
+  <button type="button" data-tab="juegos"><svg class="i" aria-hidden="true"><use href="#i-flag"/></svg><span data-t="tabGames">Juegos</span></button>
+  <button type="button" data-tab="campos"><svg class="i" aria-hidden="true"><use href="#i-hole"/></svg><span data-t="tabCourses">Campos</span></button>
+  <button type="button" data-tab="jugadores"><svg class="i" aria-hidden="true"><use href="#i-players"/></svg><span data-t="tabPlayers">Turnos</span></button>
 </nav>
-<main id="contenido">
+
+<main id="contenido" tabindex="-1">
 <noscript><p class="noscript">Golf Monitor necesita JavaScript para medir y dibujar el vuelo.</p></noscript>
 
-<section id="monitor">
-  <div class="bay-top">
-    <div class="stage-col">
-      <div class="cam" id="camBox">
-        <video id="vid" playsinline muted aria-label="Vista de la cámara"></video>
-        <canvas id="ov" aria-hidden="true"></canvas>
-        <p class="camtag"><span class="dot" aria-hidden="true"></span><span id="camLbl">Cámara</span></p>
+<section id="monitor" class="screen measure">
+  <h2 class="vh" data-t="tabMeasure">Medir</h2>
+  <div class="stack">
+    <div class="cam" id="camBox">
+      <video id="vid" playsinline muted data-t-label="cameraPreview" aria-label="Vista de la cámara"></video>
+      <canvas id="ov" aria-hidden="true"></canvas>
+      <p class="camtag"><i aria-hidden="true"></i><span id="camLbl"></span></p>
+      <p class="camhint" id="camHint"></p>
+      <button type="button" class="tool" id="camFlip" data-t-label="flipCamera" aria-label="Cambiar de cámara"><svg class="i" aria-hidden="true"><use href="#i-flip"/></svg></button>
+    </div>
+    <div class="stage" id="stage">
+      <canvas id="range" aria-hidden="true"></canvas>
+      <canvas id="plot" aria-hidden="true" hidden></canvas>
+      <p class="vh" id="stageDesc"></p>
+      <div class="stagebar">
+        <p class="stagetag" id="stageTag"></p>
+        <div class="seg" id="stageSeg"></div>
       </div>
-      <p class="banner" id="banner" role="status">Listo. Usa Golpear para una prueba, o enciende la cámara para medir.</p>
-      <div class="stage" id="stage">
-        <canvas id="range" aria-hidden="true"></canvas>
-        <p class="viewtag" id="viewTag">Desde atrás</p>
+      <p class="stageprompt" id="stagePrompt" data-t="stagePrompt" aria-hidden="true">Haz un swing o registra un golpe de prueba</p>
+      <button type="button" class="stageview" id="viewBtn"><svg class="i" aria-hidden="true"><use href="#i-view"/></svg><span class="vh" data-t="viewChange">Cambiar la vista del campo</span><span id="viewTag"></span></button>
+    </div>
+    <article class="card readout" id="readout" aria-live="polite" data-t-label="readoutLabel" aria-label="Lectura del golpe">
+      <div class="readtop">
+        <div class="cardhead"><p class="eyebrow" data-t="carry">Carry</p><div class="badges" id="readBadges"></div></div>
+        <div class="hero">
+          <p class="hero-num"><b id="carryNum">—</b><span id="carryUnit">yd</span></p>
+          <div class="hero-side">
+            <p><span class="eyebrow" data-t="total">Total</span><b id="totalNum">—</b></p>
+            <div id="readExtra"></div>
+          </div>
+        </div>
+      </div>
+      <dl class="metrics" id="metrics"><div><dt data-t="club">Palo</dt><dd>—</dd></div><div><dt data-t="ball">Bola</dt><dd>—</dd></div><div><dt data-t="launch">Salida</dt><dd>—</dd></div><div><dt data-t="apex">Altura</dt><dd>—</dd></div><div><dt data-t="time">Tiempo</dt><dd>—</dd></div><div><dt data-t="offline">Desvío</dt><dd>—</dd></div></dl>
+      <div id="tempo"></div>
+      <div class="readnote">
+        <p class="status" id="banner" role="status" data-t="statusReady">Listo. Registra un golpe de prueba o enciende la cámara para medir.</p>
+        <p class="fine" id="quality" data-t="numbersEmpty">Los números aparecen con el primer golpe.</p>
+      </div>
+    </article>
+  </div>
+  <div class="stack">
+    <div>
+      <div class="clubhead"><p class="eyebrow" data-t="activeClub">Palo activo</p><b id="clubLine"></b></div>
+      <div class="rail wrap" id="clubs" role="group" data-t-label="activeClub" aria-label="Palo activo"></div>
+    </div>
+    <div class="capture" role="group" data-t-label="captureGroup" aria-label="Fuente de video">
+      <button type="button" class="btn pri" id="camBtn"><svg class="i" aria-hidden="true"><use id="camBtnIcon" href="#i-camera"/></svg><span id="camBtnText" data-t="useCamera">Usar cámara</span></button>
+      <button type="button" class="btn" id="vidBtn"><svg class="i" aria-hidden="true"><use href="#i-film"/></svg><span data-t="importVideo">Subir video</span></button>
+      <input id="file" class="vh" type="file" accept="video/*" tabindex="-1" aria-hidden="true">
+    </div>
+    <div class="setupcols">
+      <details class="card fold">
+        <summary><svg class="i" aria-hidden="true"><use href="#i-sliders"/></svg><span><span class="eyebrow" data-t="setupTitle">Calibración y entorno</span><b id="setupLine"></b></span><svg class="i" aria-hidden="true"><use href="#i-chevron"/></svg></summary>
+        <div class="pad">
+          <div class="field"><p class="eyebrow" data-t="envTitle">Dónde pegas</p><div class="seg" id="envSeg"></div><p class="fine" id="envNote"></p></div>
+          <div class="field"><p class="eyebrow" data-t="modeTitle">Modo de lectura</p><div class="seg" id="modeSeg"></div></div>
+          <div class="field"><p class="eyebrow" data-t="lensTitle">Cámara</p><div class="seg" id="lensSeg"></div></div>
+          <div class="field"><p class="eyebrow" data-t="viewTitle">Vista del campo</p><div class="seg" id="viewSeg"></div><p class="fine" data-t="viewNote">Pantalla y Cámara usan la imagen de la cámara o del video dentro del campo 3D.</p></div>
+          <label class="slider"><span data-t="distTitle">Distancia cámara–bola</span><output id="distOut" for="dist"></output><input id="dist" type="range" min="0.5" max="6" step="0.1"></label>
+          <label class="slider"><span data-t="sensTitle">Sensibilidad del movimiento</span><output id="sensOut" for="sens"></output><input id="sens" type="range" min="10" max="60" step="1"></label>
+        </div>
+      </details>
+      <details class="card fold rule-gold" open>
+        <summary><svg class="i" aria-hidden="true"><use href="#i-ball"/></svg><span><span class="eyebrow" data-t="trialTitle">Golpe de prueba</span><b id="trialLine"></b></span><span class="badge gold" data-t="simulation">Simulación</span><svg class="i" aria-hidden="true"><use href="#i-chevron"/></svg></summary>
+        <div class="pad">
+          <p class="fine" data-t="trialNote">No usa la cámara. Sirve para ver el vuelo y los juegos con números que tú eliges. La velocidad de la bola sale del factor del palo.</p>
+          <label class="slider"><span data-t="trialSpeed">Velocidad del palo</span><output id="mClubOut" for="mClub"></output><input id="mClub" type="range" min="20" max="130" step="1"></label>
+          <label class="slider"><span data-t="trialLaunch">Ángulo de salida</span><output id="mLaunchOut" for="mLaunch"></output><input id="mLaunch" type="range" min="2" max="50" step="1"></label>
+          <label class="slider"><span data-t="trialDir">Dirección inicial</span><output id="mDirOut" for="mDir"></output><input id="mDir" type="range" min="-15" max="15" step="1"></label>
+          <button type="button" class="btn pri" id="manualHit"><svg class="i" aria-hidden="true"><use href="#i-ball"/></svg><span data-t="trialHit">Registrar golpe de prueba</span></button>
+        </div>
+      </details>
+    </div>
+  </div>
+</section>
+<!-- En inglés, la primera pantalla se traduce aquí mismo para no esperar a los módulos. Son textos de js/i18n.js; las pruebas los comparan. -->
+<script id="early-en">
+(function () {
+  var root = document.documentElement;
+  if (root.lang !== 'en') return;
+  var en = {
+    skip: "Skip to content",
+    sections: "Sections",
+    settingsTitle: "Settings",
+    helpTitle: "Field Guide",
+    tabMeasure: "Measure",
+    tabSession: "Session",
+    tabGames: "Games",
+    tabCourses: "Courses",
+    tabPlayers: "Players",
+    cameraPreview: "Camera preview",
+    flipCamera: "Switch camera",
+    stagePrompt: "Make a swing or hit a test shot",
+    viewChange: "Change the fairway view",
+    readoutLabel: "Shot readout",
+    carry: "Carry",
+    total: "Total",
+    club: "Club",
+    ball: "Ball",
+    launch: "Launch",
+    apex: "Apex",
+    time: "Flight",
+    offline: "Offline",
+    statusReady: "Ready. Hit a test shot, or turn on the camera to measure.",
+    numbersEmpty: "Numbers appear with your first shot.",
+    activeClub: "Active club",
+    captureGroup: "Video source",
+    useCamera: "Use Camera",
+    importVideo: "Import Video",
+    setupTitle: "Calibration & setup",
+    envTitle: "Environment",
+    modeTitle: "Tracking mode",
+    lensTitle: "Camera",
+    viewTitle: "Fairway view",
+    viewNote: "Screen and Camera use the live camera or video image inside the 3D fairway.",
+    distTitle: "Camera-to-ball distance",
+    sensTitle: "Motion sensitivity",
+    trialTitle: "Test shot",
+    simulation: "Simulation",
+    trialNote: "Does not use the camera. See the flight and the games with numbers you choose. Ball speed derives from the club’s smash factor.",
+    trialSpeed: "Club speed",
+    trialLaunch: "Launch angle",
+    trialDir: "Start direction",
+    trialHit: "Hit Test Shot"
+  };
+  document.querySelectorAll('[data-t], [data-t-label]').forEach(function (el) {
+    var text = en[el.getAttribute('data-t')], label = en[el.getAttribute('data-t-label')];
+    if (text) el.textContent = text;
+    if (label) el.setAttribute('aria-label', label);
+  });
+  root.classList.remove('wait');
+})();
+</script>
+
+<section id="sesion" class="screen" hidden>
+  <div class="titlebar"><div><p class="eyebrow" data-t="sessionEyebrow">Libreta de sesión</p><h2 class="bigtitle" data-t="sessionTitle">Historial y dispersión</h2></div><span id="sessionCount"></span></div>
+  <div class="card rule-green pad empty" id="sessionEmpty">
+    <h3><svg class="i" aria-hidden="true"><use href="#i-book"/></svg><span data-t="sessionEmptyTitle">Todavía no hay golpes registrados</span></h3>
+    <p class="fine" data-t="sessionEmptyBody">Cuando midas un swing con la cámara, analices un video o registres un golpe de prueba, verás aquí tu tabla de distancias por palo, la dispersión y el historial completo.</p>
+    <button type="button" class="btn pri" id="goMeasure"><svg class="i" aria-hidden="true"><use href="#i-scope"/></svg><span data-t="goToMeasure">Ir a Medir</span></button>
+  </div>
+  <div id="sessionBody" hidden>
+    <div class="rail" id="filters" role="group" data-t-label="clubFilter" aria-label="Filtrar por palo"></div>
+    <figure class="card wide">
+      <div class="charthead"><figcaption class="eyebrow" id="chartTitle"></figcaption><div class="seg" id="chartSeg"></div></div>
+      <div class="chartbox" id="chartBox"><svg class="chart" id="chart" role="img" tabindex="0"></svg></div>
+      <div class="chartread" id="chartRead" aria-live="polite"></div>
+      <div class="legend">
+        <span style="--k:#c9463e" data-t="legendLatest">Último golpe</span>
+        <span style="--k:var(--gold-rule)" data-t="legendPrevious">Anteriores</span>
+        <span class="dash" data-t="legendAverage">Promedio</span>
+        <p id="chartNote" data-t="unmeasuredAxis">Los huecos no tienen desvío medido: van en el eje central.</p>
+      </div>
+    </figure>
+    <div class="stack">
+      <dl class="card rule-green summary" id="summary"></dl>
+      <div class="card" id="clubCard">
+        <div class="cardhead"><h3 class="eyebrow" data-t="clubTable">Tabla de yardas por palo</h3><small class="fine" data-t="clubTableNote">Toca un palo para filtrar</small></div>
+        <div class="cols" aria-hidden="true"><span data-t="club">Palo</span><span data-t="colShots">Tiros</span><span data-t="colAvg">Prom.</span><span data-t="colBest">Mejor</span><span data-t="colRange">Rango</span></div>
+        <ul id="clubRows"></ul>
       </div>
     </div>
-    <aside class="readout" aria-live="polite">
-      <p class="kicker" id="hudGame">Práctica libre · Campo de prácticas</p>
-      <p class="carryline"><b id="carryNum">—</b><span id="carryUnit">yd</span></p>
-      <p class="sub" id="hudSub">Total —</p>
-      <div class="metrics" id="metrics"></div>
-      <p class="quality" id="quality">Los números aparecen con el primer golpe.</p>
-    </aside>
-  </div>
-
-  <div class="actions" role="group" aria-label="Fuente de video">
-    <button type="button" class="pri" id="camBack" aria-pressed="false">Cámara trasera</button>
-    <button type="button" id="camFront" aria-pressed="false">Cámara frontal</button>
-    <button type="button" id="vidBtn">Subir video</button>
-    <button type="button" id="stop">Detener</button>
-    <input id="file" class="filepick" type="file" accept="video/*" tabindex="-1" aria-hidden="true">
-  </div>
-
-  <fieldset class="controls">
-    <legend>Medición</legend>
-    <label>Palo
-      <select id="club"></select>
-    </label>
-    <label>Modo
-      <select id="mode">
-        <option value="ball">Con bola</option>
-        <option value="noball">Sin bola</option>
-      </select>
-    </label>
-    <label>Unidades
-      <select id="unit">
-        <option value="yd">Yardas</option>
-        <option value="m">Metros</option>
-      </select>
-    </label>
-    <label>Vista
-      <select id="view">
-        <option value="field">Desde atrás</option>
-        <option value="aerial">Desde arriba</option>
-        <option value="screen">Pantalla en el campo</option>
-        <option value="ar">Vuelo sobre la cámara</option>
-      </select>
-    </label>
-    <label>Dónde pegas
-      <select id="env">
-        <option value="range">Al aire libre</option>
-        <option value="net">Hacia una red</option>
-        <option value="indoor">Interior, sin bola</option>
-      </select>
-    </label>
-    <label>Cámara a la bola (m)
-      <input id="dist" type="number" min="0.5" max="6" step="0.1" inputmode="decimal">
-    </label>
-    <label>Sensibilidad del movimiento
-      <input id="sens" type="range" min="10" max="60" step="1">
-      <output id="sensOut" for="sens">28</output>
-    </label>
-  </fieldset>
-  <p class="fine" id="envNote"></p>
-  <p class="fine">El dibujo se cambia en Campos. Aquí se dice cómo estás pegando. Las velocidades se quedan en millas por hora.</p>
-
-  <fieldset class="trial">
-    <legend>Golpe de prueba</legend>
-    <p class="lead">No usa la cámara. Sirve para ver el vuelo y los juegos con números que tú eliges. La bola sale del factor del palo.</p>
-    <div class="sliders">
-      <label>Velocidad del palo
-        <input id="mClub" type="range" min="20" max="130" step="1">
-        <output id="mClubOut" for="mClub">80 mph</output>
-      </label>
-      <label>Ángulo de salida
-        <input id="mLaunch" type="range" min="2" max="50" step="1">
-        <output id="mLaunchOut" for="mLaunch">16°</output>
-      </label>
-      <label>Dirección
-        <input id="mDir" type="range" min="-15" max="15" step="1">
-        <output id="mDirOut" for="mDir">Recto</output>
-      </label>
-      <button type="button" class="pri" id="manualHit">Golpear</button>
+    <div class="card">
+      <div class="cardhead"><h3 class="eyebrow" id="histTitle"></h3><button type="button" class="link danger" id="clearHist" data-t="clear">Limpiar</button></div>
+      <ul id="shots"></ul>
     </div>
-  </fieldset>
-
-  <div class="sessionhead">
-    <h2>Esta sesión</h2>
-    <button type="button" id="clearHist">Borrar lista</button>
-  </div>
-  <figure class="chart">
-    <figcaption>Carry</figcaption>
-    <svg id="chart" viewBox="0 0 320 88" role="img" aria-label="Sin golpes todavía"></svg>
-  </figure>
-  <p class="fine" id="histEmpty">Sin golpes todavía. El primero puede ser un golpe de prueba.</p>
-  <div class="scroll" id="histWrap" hidden>
-    <table class="rtable" id="hist">
-      <thead>
-        <tr>
-          <th>Jugador</th><th>Palo</th><th>mph palo</th><th>mph bola</th><th>Salida</th><th>Carry</th><th>Total</th><th>Puntos</th>
-        </tr>
-      </thead>
-      <tbody></tbody>
-    </table>
   </div>
 </section>
 
-<section id="juegos" hidden>
-  <h2>Juegos</h2>
-  <p class="lead">Elige uno. El golpe se anota en Medir, con la cámara o con Golpear. Los puntos son de quien tiene el turno.</p>
-  <div class="pick" id="gameList"></div>
-</section>
-
-<section id="campos" hidden>
-  <h2>Campos</h2>
-  <p class="lead">El campo es el dibujo de la pantalla. No cambia la medición.</p>
-  <div class="pick" id="courseList"></div>
-</section>
-
-<section id="jugadores" hidden>
-  <h2>Turnos</h2>
-  <p class="lead">Pasen el celular. Cada golpe se anota al turno de ahora y, al caer la bola, pasa al siguiente.</p>
-  <form id="pForm" class="inline">
-    <label>Nombre
-      <input id="pName" type="text" maxlength="24" autocomplete="name" placeholder="Nombre">
-    </label>
-    <button type="submit" class="pri">Agregar jugador</button>
-    <button type="button" id="resetScores">Poner puntos en cero</button>
-  </form>
-  <p class="fine" id="pMsg" role="status"></p>
-  <div class="scroll">
-    <table class="rtable" id="pTable">
-      <thead>
-        <tr>
-          <th>Jugador</th><th>Golpes</th><th>Puntos</th><th>Mejor carry</th><th><span class="vh">Quitar</span></th>
-        </tr>
-      </thead>
-      <tbody></tbody>
-    </table>
+<section id="juegos" class="screen" hidden>
+  <div class="titlebar"><div><p class="eyebrow" data-t="gamesEyebrow">Modos de práctica</p><h2 class="bigtitle" data-t="gamesTitle">Juegos y retos</h2></div></div>
+  <div class="split">
+    <div class="card rule-green pad gamepanel" id="gamePanel"></div>
+    <ul class="card" id="gameList"></ul>
   </div>
 </section>
 
-<section id="ayuda" hidden>
-  <h2>Cómo medirlo</h2>
-  <figure class="setup">
-    <svg viewBox="0 0 360 150" aria-hidden="true">
-      <rect width="360" height="150" fill="#f7f3ea"/>
-      <rect y="112" width="360" height="10" fill="#cfc6b4"/>
-      <circle cx="72" cy="104" r="8" fill="#f7f3ea" stroke="#1b2820" stroke-width="3"/>
-      <line x1="214" y1="86" x2="84" y2="104" stroke="#8f2d28" stroke-width="1.5" stroke-dasharray="4 4"/>
-      <g transform="translate(214 58)">
-        <rect width="58" height="36" fill="#163528"/>
-        <rect x="46" y="6" width="4" height="10" fill="#d7c39a"/>
-      </g>
-    </svg>
-    <figcaption>De lado, a 2 o 3 metros, a la altura de la cintura. La bola queda en la parte baja de la imagen.</figcaption>
-  </figure>
-  <ol class="steps">
-    <li>
-      <h3>De lado, con trípode o apoyo</h3>
-      <p>Es la posición que mejor lee el ángulo y las velocidades. Anota la distancia real en «Cámara a la bola». Si la cámara está más lejos de lo que dice ese número, la velocidad sale baja.</p>
-    </li>
-    <li>
-      <h3>Cámara frontal</h3>
-      <p>Sirve para verte: ritmo y velocidad del swing. En casa, y en modo sin bola, suele alcanzar.</p>
-    </li>
-    <li>
-      <h3>Con bola o sin bola</h3>
-      <p>Con bola se sigue el punto blanco justo después del impacto. Sin bola, o si no se ve, la velocidad de la bola y el ángulo salen del palo elegido. Eso queda dicho bajo los números.</p>
-    </li>
-    <li>
-      <h3>Hacia una red</h3>
-      <p>Elige «Hacia una red». Deja la bola y al menos un metro de vuelo a la vista, antes de la malla. Solo se leen esos primeros instantes. El resto del vuelo se calcula. El dibujo puede ser cualquiera de Campos.</p>
-    </li>
-    <li>
-      <h3>Interior, sin bola</h3>
-      <p>No hay bola que seguir. Se usa la velocidad del palo. El campo «Simulador interior» es solo el dibujo nocturno.</p>
-    </li>
-    <li>
-      <h3>Video en cámara lenta</h3>
-      <p>Un video a 120 o 240 cuadros por segundo se lee mejor que la cámara en vivo, que suele ir a 30 o 60. Súbelo con «Subir video». En el celular, el selector también permite grabar.</p>
-    </li>
-    <li>
-      <h3>Qué tan fino es</h3>
-      <p>No es un radar. Es una estimación de práctica. El carry, el total, la altura y el tiempo salen de una simulación con arrastre y efecto. El desvío lateral no se mide con la cámara de lado: solo entra si lo pones en el golpe de prueba.</p>
-    </li>
-  </ol>
+<section id="campos" class="screen" hidden>
+  <div class="titlebar"><div><p class="eyebrow" data-t="coursesEyebrow">Escenarios visuales</p><h2 class="bigtitle" data-t="coursesTitle">Campos de tiro</h2></div></div>
+  <p class="fine" data-t="coursesNote">El campo es el dibujo de la pantalla. No cambia la medición.</p>
+  <ul class="card courses" id="courseList"></ul>
+  <button type="button" class="btn pri" id="toStage"><svg class="i" aria-hidden="true"><use href="#i-scope"/></svg><span data-t="backToStage">Volver al escenario</span></button>
+</section>
 
-  <h2 style="margin-top:22px">Qué significa cada número</h2>
-  <dl class="defs">
-    <div><dt>Carry</dt><dd>Distancia hasta el primer bote, sin el rodado.</dd></div>
-    <div><dt>Total</dt><dd>Carry más un rodado estimado según el ángulo de llegada y el efecto.</dd></div>
-    <div><dt>Vel. palo</dt><dd>Rapidez de la cabeza del palo, en millas por hora.</dd></div>
-    <div><dt>Vel. bola</dt><dd>Rapidez de salida. Si la bola no se ve, se multiplica la del palo por el factor de esa cabeza.</dd></div>
-    <div><dt>Ángulo</dt><dd>Cuánto sube la bola al salir. Si no se ve la bola, se usa el ángulo típico del palo.</dd></div>
-    <div><dt>Altura y tiempo</dt><dd>El punto más alto y los segundos en el aire. Los dos son de la simulación.</dd></div>
-    <div><dt>Desvío</dt><dd>Izquierda o derecha. Sale en «—» cuando no se midió.</dd></div>
-    <div><dt>Ritmo</dt><dd>Segundos de la subida divididos por los de la bajada. 3:1 es la referencia del juego de ritmo. Solo lo da la cámara o el video.</dd></div>
-  </dl>
-
-  <h2>Supuestos del modelo</h2>
-  <p class="lead">Si la cámara no ve la bola, estos números la completan. No son tus datos.</p>
-  <div class="scroll"><table class="rtable" id="model"></table></div>
+<section id="jugadores" class="screen" hidden>
+  <div class="titlebar"><div><p class="eyebrow" data-t="playersEyebrow">Partida local</p><h2 class="bigtitle" data-t="playersTitle">Jugadores y turnos</h2></div></div>
+  <div class="split">
+    <div class="stack">
+      <form class="card pad" id="pForm">
+        <label class="eyebrow" for="pName" data-t="addPlayer">Agregar jugador (máx. 8)</label>
+        <div class="addrow"><input id="pName" type="text" maxlength="24" autocomplete="off" autocapitalize="words" enterkeyhint="done" data-t-ph="playerName" placeholder="Nombre del jugador"><button type="submit" class="btn pri" data-t="add">Agregar</button></div>
+        <p class="fine" data-t="playersNote">Pasen el teléfono. Cada golpe se anota al turno de ahora y, al caer la bola, pasa al siguiente.</p>
+      </form>
+      <p class="fine" id="pMsg" role="status"></p>
+    </div>
+    <div class="stack">
+      <div class="card rule-green players">
+        <div class="cardhead"><h3 class="eyebrow" data-t="scoreboard">Marcador</h3><b class="fine" id="turnNow"></b></div>
+        <div class="cols" aria-hidden="true"><span data-t="player">Jugador</span><span data-t="colShots">Tiros</span><span data-t="colBest">Mejor</span><span data-t="points3">Pts</span><span></span></div>
+        <ul id="playerList"></ul>
+      </div>
+      <button type="button" class="btn" id="nextTurn"><svg class="i" aria-hidden="true"><use href="#i-next"/></svg><span data-t="nextTurn">Pasar al siguiente turno</span></button>
+      <button type="button" class="btn danger" id="resetScores"><svg class="i" aria-hidden="true"><use href="#i-reset"/></svg><span data-t="resetScores">Reiniciar marcadores</span></button>
+    </div>
+  </div>
 </section>
 </main>
 
+<dialog class="sheet" id="ajustes" aria-labelledby="ajustesTitulo">
+  <div class="sheet-head"><h2 id="ajustesTitulo" data-t="settingsTitle">Ajustes</h2><button type="button" class="link" data-close data-t="close">Listo</button></div>
+  <div class="sheet-body">
+    <div class="field"><p class="eyebrow" data-t="appearanceTitle">Apariencia</p><div class="seg" id="themeSeg"></div><p class="fine" data-t="appearanceNote">Sistema sigue el modo claro u oscuro del teléfono.</p></div>
+    <div class="field"><p class="eyebrow" data-t="languageTitle">Idioma</p><div class="seg" id="langSeg"></div></div>
+    <div class="field"><p class="eyebrow" data-t="soundTitle">Sonido</p><label class="switch"><span data-t="soundLabel">Sonido al registrar un golpe</span><input type="checkbox" role="switch" id="sound"></label></div>
+    <p class="fine" data-t="unitNote">Las velocidades se quedan en millas por hora.</p>
+    <div class="field" id="installBox" hidden><p class="eyebrow" data-t="installTitle">Pantalla de inicio</p><button type="button" class="btn" id="installBtn" data-t="installAction">Instalar Golf Monitor</button><p class="fine" id="installNote"></p></div>
+  </div>
+</dialog>
+
+<dialog class="sheet" id="ayuda" aria-labelledby="ayudaTitulo">
+  <div class="sheet-head"><h2 id="ayudaTitulo" data-t="helpTitle">Guía de campo</h2><button type="button" class="link" data-close data-t="close">Listo</button></div>
+  <div class="sheet-body">
+    <figure class="setup">
+      <svg viewBox="0 0 360 170" aria-hidden="true">
+        <path d="M0 132h360" stroke="var(--line-strong)" stroke-width="2"/>
+        <path d="M20 140h320M44 140v5M108 140v5M172 140v5M236 140v5M300 140v5" stroke="var(--line)" fill="none"/>
+        <g fill="none" stroke="var(--ink)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="82" cy="38" r="9"/>
+          <path d="M80 48c-8 14-9 26-5 41l-7 42M75 89l17 18-2 24M79 56l20 25M80 60l19 21"/>
+          <path d="M99 81l28 47 8-1" stroke-width="1.8"/>
+          <path d="M262 92l-15 40M262 92l15 40M262 92v40"/>
+        </g>
+        <circle cx="142" cy="126" r="5.5" fill="var(--paper)" stroke="var(--ink)" stroke-width="1.8"/>
+        <path d="M250 80L150 123M250 74L92 34" stroke="var(--flag)" stroke-width="1.4" stroke-dasharray="4 4"/>
+        <path d="M248 62h28v30h-28z" fill="var(--action)"/>
+        <circle cx="255" cy="77" r="3.5" fill="var(--stage-gold)"/>
+        <path d="M142 157h120M142 153v8M262 153v8" stroke="var(--gold-rule)" stroke-width="1.5"/>
+        <text x="202" y="153" text-anchor="middle" font-size="12" font-weight="600" fill="var(--gold)">2–3 m</text>
+      </svg>
+      <figcaption data-t="helpSetup">De lado, a 2 o 3 metros, a la altura de la cintura. La bola queda en la parte baja de la imagen.</figcaption>
+    </figure>
+    <ol class="card guide">
+      <li><svg class="i" aria-hidden="true"><use href="#i-phone"/></svg><h3 data-t="help1Title">De lado, con trípode o apoyo</h3><p data-t="help1">Es la posición que mejor lee el ángulo y las velocidades. Anota la distancia real en «Distancia cámara–bola». Si la cámara está más lejos de lo que dice ese número, la velocidad sale baja.</p></li>
+      <li><svg class="i" aria-hidden="true"><use href="#i-flip"/></svg><h3 data-t="help2Title">Cámara frontal</h3><p data-t="help2">Sirve para verte: ritmo y velocidad del swing. En casa, y en modo sin bola, suele alcanzar.</p></li>
+      <li><svg class="i" aria-hidden="true"><use href="#i-ball"/></svg><h3 data-t="help3Title">Con bola o sin bola</h3><p data-t="help3">Con bola se sigue el punto blanco justo después del impacto. Sin bola, o si no se ve, la velocidad de la bola y el ángulo salen del palo elegido y llevan la marca «est.».</p></li>
+      <li><svg class="i" aria-hidden="true"><use href="#i-net"/></svg><h3 data-t="help4Title">Hacia una red</h3><p data-t="help4">Elige «Red». Deja la bola y al menos un metro de vuelo a la vista, antes de la malla. Solo se leen esos primeros instantes; el resto del vuelo se calcula. El dibujo puede ser cualquiera de Campos.</p></li>
+      <li><svg class="i" aria-hidden="true"><use href="#i-house"/></svg><h3 data-t="help5Title">Interior, sin bola</h3><p data-t="help5">No hay bola que seguir: se usa la velocidad del palo. El campo «Simulador interior» es solo el dibujo nocturno.</p></li>
+      <li><svg class="i" aria-hidden="true"><use href="#i-film"/></svg><h3 data-t="help6Title">Video en cámara lenta</h3><p data-t="help6">Un video a 120 o 240 cuadros por segundo se lee mejor que la cámara en vivo, que suele ir a 30 o 60. Cárgalo con «Subir video». En el celular, el selector también permite grabar.</p></li>
+      <li><svg class="i" aria-hidden="true"><use href="#i-ruler"/></svg><h3 data-t="help7Title">Qué tan fino es</h3><p data-t="help7">No es un radar. Es una estimación de práctica. El carry, el total, la altura y el tiempo salen de una simulación con arrastre y efecto. El desvío lateral no se mide con la cámara de lado: solo entra si lo pones en el golpe de prueba.</p></li>
+      <li><svg class="i" aria-hidden="true"><use href="#i-shield"/></svg><h3 data-t="help8Title">Lecturas dudosas</h3><p data-t="help8">Si un movimiento no da una velocidad de palo entre 15 y 150 mph, la lectura se descarta con un aviso en lugar de inventar números.</p></li>
+    </ol>
+    <h3 class="part" data-t="defsTitle">Qué significa cada número</h3>
+    <dl class="card defs">
+      <div><dt data-t="carry">Carry</dt><dd data-t="defCarry">Distancia hasta el primer bote, sin el rodado.</dd></div>
+      <div><dt data-t="total">Total</dt><dd data-t="defTotal">Carry más un rodado estimado según el ángulo de llegada y el efecto.</dd></div>
+      <div><dt data-t="club">Palo</dt><dd data-t="defClub">Rapidez de la cabeza del palo, en millas por hora.</dd></div>
+      <div><dt data-t="ball">Bola</dt><dd data-t="defBall">Rapidez de salida. Si la bola no se ve, se multiplica la del palo por el factor de esa cabeza.</dd></div>
+      <div><dt data-t="launch">Salida</dt><dd data-t="defLaunch">Cuánto sube la bola al salir. Si no se ve la bola, se usa el ángulo típico del palo.</dd></div>
+      <div><dt data-t="apex">Altura</dt><dd data-t="defApex">El punto más alto del vuelo. Sale de la simulación.</dd></div>
+      <div><dt data-t="time">Tiempo</dt><dd data-t="defTime">Segundos en el aire. Sale de la simulación.</dd></div>
+      <div><dt data-t="offline">Desvío</dt><dd data-t="defOffline">Izquierda o derecha. Sale en «—» cuando no se midió.</dd></div>
+      <div><dt data-t="tempo">Ritmo</dt><dd data-t="defTempo">Segundos de la subida divididos por los de la bajada. 3:1 es la referencia del juego de ritmo. Solo lo da la cámara o el video.</dd></div>
+    </dl>
+    <h3 class="part" data-t="modelTitle">Supuestos del modelo</h3>
+    <p class="fine" data-t="modelNote">Si la cámara no ve la bola, estos números la completan. No son tus datos.</p>
+    <div class="card"><table id="model"></table></div>
+  </div>
+</dialog>
+
+<dialog class="alert" id="confirmar" role="alertdialog" aria-labelledby="confirmarTitulo" aria-describedby="confirmarTexto">
+  <h2 id="confirmarTitulo" data-part="title"></h2>
+  <p id="confirmarTexto" data-part="body"></p>
+  <div><button type="button" data-part="cancel"></button><button type="button" data-part="ok"></button></div>
+</dialog>
+
+<!-- Los ?v= los escribe "node tools/version.mjs"; evitan mezclar archivos de versiones distintas. -->
 <script type="importmap">
-{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.171.0/build/three.module.min.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.171.0/examples/jsm/"}}
-</script>
-<script>
 {
-'use strict';
-const $ = (s) => document.querySelector(s);
-const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const YD = 0.9144;
-let UNIT = 'yd';
-try { UNIT = localStorage.getItem('gm_unit') || 'yd'; } catch (e) { UNIT = 'yd'; }
-if (UNIT !== 'm' && UNIT !== 'yd') UNIT = 'yd';
-const L = (m) => UNIT === 'yd' ? m / YD : m;
-const u = () => UNIT === 'yd' ? 'yd' : 'm';
-const F = (m, d = 0) => L(m).toFixed(d) + ' ' + u();
-window.GMU = { L, u, F };
-const store = {
-  get(k, d) { try { return JSON.parse(localStorage.getItem('gm_' + k)) ?? d; } catch (e) { return d; } },
-  set(k, v) { try { localStorage.setItem('gm_' + k, JSON.stringify(v)); } catch (e) {} }
-};
-function storedNum(key, d, min, max) {
-  const n = +store.get(key, d);
-  if (!Number.isFinite(n)) return d;
-  return Math.min(max, Math.max(min, n));
-}
-function banner(text) {
-  const el = $('#banner');
-  el.textContent = text;
-  el.dataset.lock = '1';
-}
-
-const CLUBS = [
-  { id: 'D', n: 'Driver', smash: 1.48, launch: 12, spin: 2600, loft: 10.5 },
-  { id: '3W', n: 'Madera 3', smash: 1.46, launch: 11, spin: 3600, loft: 15 },
-  { id: '5i', n: 'Hierro 5', smash: 1.38, launch: 13, spin: 5300, loft: 24 },
-  { id: '7i', n: 'Hierro 7', smash: 1.33, launch: 16, spin: 7000, loft: 31 },
-  { id: '9i', n: 'Hierro 9', smash: 1.28, launch: 21, spin: 8600, loft: 40 },
-  { id: 'PW', n: 'Pitching wedge', smash: 1.24, launch: 25, spin: 9300, loft: 46 },
-  { id: 'SW', n: 'Sand wedge', smash: 1.18, launch: 32, spin: 10000, loft: 56 },
-  { id: 'LW', n: 'Lob wedge', smash: 1.12, launch: 38, spin: 10500, loft: 60 }
-];
-const COURSES = [
-  { id: 'range', n: 'Campo de prácticas', d: 'Calle abierta con banderas cada 50 yardas.', sky: ['#5fb0e8', '#cbe8f5'], grass: ['#3f9b4b', '#358a41'], targets: [[50, -8], [100, 6], [150, -4], [200, 8], [250, 0]].map(([d, z]) => [d * YD, z]), trees: true, water: null },
-  { id: 'chip', n: 'Zona de chipping', d: 'Green corto, banderas a 10, 20 y 30 yardas, bunker adelante.', sky: ['#7cc3ea', '#e2f2fa'], grass: ['#4daa55', '#44994b'], targets: [[10, -2], [20, 3], [30, -1]].map(([d, z]) => [d * YD, z]), trees: true, bunker: [16, -6, 4], water: null },
-  { id: 'island', n: 'Green isla', d: 'Par 3 de 140 yardas sobre el agua.', sky: ['#f6a35c', '#ffe2b8'], grass: ['#3c9447', '#347f3d'], targets: [[140 * YD, 0]], trees: true, water: [60, 170] },
-  { id: 'indoor', n: 'Simulador interior', d: 'Sala oscura con luces. El dibujo no mide por sí solo.', sky: ['#0b1530', '#22305a'], grass: ['#1f6b3a', '#1a5b31'], targets: [[100, 0], [175, 0], [250, 0]].map(([d, z]) => [d * YD, z]), trees: false, water: null, night: true }
-];
-const GAMES = [
-  { id: 'free', n: 'Práctica libre', d: 'Mira los números de cada golpe. No suma puntos.' },
-  { id: 'pin', n: 'Más cerca del hoyo', d: 'La bandera cambia de lugar. 10 puntos a menos de 2 yd, 5 a menos de 5 yd y 2 a menos de 10 yd.' },
-  { id: 'target', n: 'Diana de distancia', d: 'Anillos en un green: 25, 15, 10 o 5 puntos según la distancia al centro.' },
-  { id: 'ladder', n: 'Escalera de chipping', d: '10, 20 y 30 yardas, en ese orden. Avanza si la bola queda a menos de 3 yardas.' },
-  { id: 'speed', n: 'Reto de velocidad', d: 'Sin bola. Gana el swing más rápido. Sirve en la casa.' },
-  { id: 'tempo', n: 'Ritmo 3:1', d: 'La subida debería durar cerca de tres veces la bajada. Se mide con la cámara o con un video.' }
-];
-const METRICS = ['Vel. palo', 'Vel. bola', 'Ángulo', 'Desvío', 'Altura', 'Tiempo'];
-const VIEW_NAMES = { field: 'Desde atrás', aerial: 'Desde arriba', screen: 'Pantalla', ar: 'Sobre la cámara' };
-
-function normPlayers(list) {
-  if (!Array.isArray(list) || !list.length) return [{ n: 'Jugador 1', shots: 0, pts: 0, best: 0 }];
-  return list.slice(0, 8).map((p) => ({
-    n: String((p && p.n) || 'Jugador').replace(/\s+/g, ' ').trim().slice(0, 24) || 'Jugador',
-    shots: Math.max(0, Math.round(+p.shots) || 0),
-    pts: Math.max(0, Math.round(+p.pts) || 0),
-    best: Math.max(0, +p.best || 0)
-  }));
-}
-function normHist(list) {
-  if (!Array.isArray(list)) return [];
-  const sources = ['prueba', 'video', 'camara'];
-  const out = [];
-  for (const r of list) {
-    if (!r || typeof r.pl !== 'string') continue;
-    const num = (v) => { const n = +v; return Number.isFinite(n) ? n : 0; };
-    out.push({
-      pl: String(r.pl).slice(0, 24),
-      club: String(r.club || '').slice(0, 40),
-      clubMph: num(r.clubMph),
-      ballMph: num(r.ballMph),
-      launch: num(r.launch),
-      carry: num(r.carry),
-      total: num(r.total),
-      apex: num(r.apex),
-      time: num(r.time),
-      side: num(r.side),
-      sideKnown: !!r.sideKnown,
-      tempo: r.tempo == null || !Number.isFinite(+r.tempo) ? null : +r.tempo,
-      pts: r.pts == null || !Number.isFinite(+r.pts) ? null : +r.pts,
-      game: String(r.game || 'free'),
-      ballEst: !!r.ballEst,
-      launchEst: !!r.launchEst,
-      source: sources.includes(r.source) ? r.source : 'camara',
-      net: !!r.net
-    });
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.171.0/build/three.module.min.js",
+    "./js/analytics.js": "./js/analytics.js?v=4-4038bd154e17",
+    "./js/camera.js": "./js/camera.js?v=4-4038bd154e17",
+    "./js/catalog.js": "./js/catalog.js?v=4-4038bd154e17",
+    "./js/charts.js": "./js/charts.js?v=4-4038bd154e17",
+    "./js/controls.js": "./js/controls.js?v=4-4038bd154e17",
+    "./js/field2d.js": "./js/field2d.js?v=4-4038bd154e17",
+    "./js/flight.js": "./js/flight.js?v=4-4038bd154e17",
+    "./js/flightview.js": "./js/flightview.js?v=4-4038bd154e17",
+    "./js/games.js": "./js/games.js?v=4-4038bd154e17",
+    "./js/i18n.js": "./js/i18n.js?v=4-4038bd154e17",
+    "./js/markup.js": "./js/markup.js?v=4-4038bd154e17",
+    "./js/session.js": "./js/session.js?v=4-4038bd154e17",
+    "./js/sheet.js": "./js/sheet.js?v=4-4038bd154e17",
+    "./js/storage.js": "./js/storage.js?v=4-4038bd154e17",
+    "./js/swing.js": "./js/swing.js?v=4-4038bd154e17",
+    "./js/theme.js": "./js/theme.js?v=4-4038bd154e17",
+    "./js/units.js": "./js/units.js?v=4-4038bd154e17"
   }
-  return out.slice(0, 40);
-}
-
-let courseId = store.get('course', 'range');
-if (!COURSES.some((c) => c.id === courseId)) courseId = 'range';
-let gameId = store.get('game', 'free');
-if (!GAMES.some((g) => g.id === gameId)) gameId = 'free';
-let ladder = store.get('ladder', 0);
-if (ladder !== 0 && ladder !== 1 && ladder !== 2) ladder = 0;
-const players = normPlayers(store.get('players', null));
-let turn = store.get('turn', 0);
-if (!Number.isInteger(turn) || turn < 0 || turn >= players.length) turn = 0;
-const state = { course: courseId, game: gameId, players, turn, target: null, ladder, hist: normHist(store.get('hist', [])) };
-const club = () => CLUBS.find((c) => c.id === $('#club').value) || CLUBS[3];
-const course = () => COURSES.find((c) => c.id === state.course) || COURSES[0];
-
-$('#club').innerHTML = CLUBS.map((c) => `<option value="${c.id}">${esc(c.n)}</option>`).join('');
-const savedClub = store.get('club', '7i');
-$('#club').value = CLUBS.some((c) => c.id === savedClub) ? savedClub : '7i';
-function pick(id, key, allowed, fallback) {
-  const v = store.get(key, fallback);
-  $(id).value = allowed.includes(v) ? v : fallback;
-}
-pick('#mode', 'mode', ['ball', 'noball'], 'ball');
-pick('#view', 'view', ['field', 'aerial', 'screen', 'ar'], 'field');
-pick('#env', 'env', ['range', 'net', 'indoor'], 'range');
-if ($('#env').value === 'indoor') $('#mode').value = 'noball';
-$('#unit').value = UNIT;
-$('#dist').value = storedNum('dist', 2, 0.5, 6);
-$('#sens').value = storedNum('sens', 28, 10, 60);
-$('#mClub').value = storedNum('mClub', 80, 20, 130);
-$('#mDir').value = storedNum('mDir', 0, -15, 15);
-const launchSaved = store.get('mLaunch', null);
-$('#mLaunch').value = launchSaved == null ? club().launch : Math.min(50, Math.max(2, +launchSaved || club().launch));
-
-function simulate(ballMph, launchDeg, spin, dirDeg) {
-  const v0 = Math.max(0, ballMph) * 0.44704;
-  const la = launchDeg * Math.PI / 180;
-  const dir = dirDeg * Math.PI / 180;
-  let x = 0, y = 0, z = 0;
-  let vx = v0 * Math.cos(la) * Math.cos(dir);
-  let vy = v0 * Math.sin(la);
-  let vz = v0 * Math.cos(la) * Math.sin(dir);
-  const m = 0.0459, r = 0.02135, A = Math.PI * r * r, rho = 1.2, dt = 0.01;
-  const pts = [];
-  let apex = 0, t = 0;
-  const w = spin * 2 * Math.PI / 60;
-  while (y >= 0 && t < 12) {
-    const v = Math.hypot(vx, vy, vz);
-    if (v < 0.05) break;
-    const S = r * w / v;
-    const Cd = 0.19 + 0.45 * S;
-    const Cl = Math.min(0.3, 1.2 * S);
-    const k = 0.5 * rho * A * v / m;
-    vx += (-k * Cd * vx) * dt;
-    vz += (-k * Cd * vz) * dt;
-    vy += (-9.81 - k * Cd * vy + k * Cl * Math.hypot(vx, vz)) * dt;
-    x += vx * dt; y += vy * dt; z += vz * dt; t += dt;
-    if (y > apex) apex = y;
-    if (Math.round(t * 100) % 3 === 0) pts.push([x, Math.max(0, y), z]);
-  }
-  if (pts.length < 2) { pts.length = 0; pts.push([0, 0, 0], [Math.max(0, x), 0, z]); }
-  const carry = Math.max(0, x);
-  const desc = Math.atan2(-vy, Math.hypot(vx, vz) || 1);
-  const roll = Math.max(0, carry * (0.14 - desc * 0.17) * (spin < 4000 ? 1.3 : 0.6));
-  const total = carry + roll;
-  const side = carry > 0.4 ? z + (z / carry) * roll : z;
-  return { pts, carry, total, apex, time: t, roll, side, land: [carry, z] };
-}
-
-const cv = $('#range');
-const ctx = cv.getContext('2d');
-let anim = 0;
-let flatShot = null;
-function size() {
-  const r = cv.getBoundingClientRect();
-  const d = Math.min(devicePixelRatio || 1, 2);
-  const w = Math.max(1, r.width);
-  const h = Math.max(1, r.height);
-  cv.width = Math.round(w * d);
-  cv.height = Math.round(h * d);
-  ctx.setTransform(d, 0, 0, d, 0, 0);
-  draw();
-}
-new ResizeObserver(() => size()).observe($('.stage'));
-function proj(x, y, z) {
-  const W = cv.clientWidth, H = cv.clientHeight, camZ = 2.2, zc = x + 6, f = H * 1.1, hz = H * 0.38;
-  return [W / 2 + z * f / zc, hz + (camZ - y) * f / zc * 0.55, f / zc];
-}
-function drawTree(px, py, s, night) {
-  ctx.fillStyle = night ? '#0d2a1a' : '#3b2a1a';
-  ctx.fillRect(px - s * 0.06, py - s * 0.35, s * 0.12, s * 0.35);
-  ctx.fillStyle = night ? '#1d4a2c' : '#2f7a35';
-  ctx.beginPath();
-  ctx.ellipse(px, py - s * 0.62, s * 0.32, s * 0.42, 0, 0, 7);
-  ctx.fill();
-}
-function flagAt(x, z) {
-  const [b0, b1, f] = proj(x, 0, z);
-  const h = Math.max(10, f * 2.2);
-  ctx.strokeStyle = '#fff';
-  ctx.lineWidth = Math.max(1, f * 0.04);
-  ctx.beginPath();
-  ctx.moveTo(b0, b1);
-  ctx.lineTo(b0, b1 - h);
-  ctx.stroke();
-  ctx.fillStyle = '#8f2d28';
-  ctx.beginPath();
-  ctx.moveTo(b0, b1 - h);
-  ctx.lineTo(b0 + h * 0.45, b1 - h * 0.83);
-  ctx.lineTo(b0, b1 - h * 0.66);
-  ctx.fill();
-}
-function ellipseAt(x, z, rad, fill) {
-  const [c0, c1, f] = proj(x, 0, z);
-  ctx.fillStyle = fill;
-  ctx.beginPath();
-  ctx.ellipse(c0, c1, Math.abs(rad * f), Math.abs(rad * f * 0.22), 0, 0, 7);
-  ctx.fill();
-}
-function draw(trail) {
-  if (window.GM3D) {
-    try { window.GM3D.update(state, course()); return; }
-    catch (e) {
-      console.warn(e);
-      window.GM3D = null;
-      cv.style.visibility = 'visible';
-    }
-  }
-  const W = cv.clientWidth, H = cv.clientHeight, c = course();
-  if (!W || !H) return;
-  const hz = H * 0.38;
-  const g = ctx.createLinearGradient(0, 0, 0, hz);
-  g.addColorStop(0, c.sky[0]);
-  g.addColorStop(1, c.sky[1]);
-  ctx.fillStyle = g;
-  ctx.fillRect(0, 0, W, hz + 1);
-  ctx.fillStyle = c.night ? '#0f2a22' : '#5c9c6a';
-  ctx.beginPath();
-  ctx.moveTo(0, hz);
-  for (let i = 0; i <= 20; i++) ctx.lineTo(W * i / 20, hz - 12 - 14 * Math.sin(i * 1.3));
-  ctx.lineTo(W, hz);
-  ctx.fill();
-  for (let d = 0; d < 320; d += 10) {
-    const [, y0] = proj(d, 0, 0), [, y1] = proj(d + 10, 0, 0);
-    ctx.fillStyle = c.grass[(d / 10) % 2];
-    ctx.fillRect(0, y1, W, y0 - y1 + 1);
-  }
-  ctx.fillStyle = c.grass[0];
-  const [, yb] = proj(0, 0, 0);
-  ctx.fillRect(0, yb, W, H - yb);
-  if (c.water) {
-    const [, y0] = proj(c.water[0], 0, 0), [, y1] = proj(c.water[1], 0, 0);
-    ctx.fillStyle = '#1d5f96';
-    ctx.fillRect(0, y1, W, y0 - y1);
-  }
-  ctx.fillStyle = '#f7f3ea';
-  ctx.font = '600 13px Liberation Sans, Arial, sans-serif';
-  ctx.textAlign = 'center';
-  for (let d = 50; d <= 300; d += 50) {
-    const [a, b] = proj(d, 0, -24);
-    ctx.fillText(Math.round(L(d)) + ' ' + u(), a, b);
-  }
-  if (c.trees) {
-    for (let i = 0; i < 10; i++) {
-      const d = 40 + i * 26;
-      [-30, 32].forEach((s) => {
-        const [a, b, f] = proj(d, 0, s);
-        drawTree(a, b, f * 6, c.night);
-      });
-    }
-  }
-  if (c.bunker) ellipseAt(c.bunker[0], c.bunker[1], c.bunker[2], '#e8d39a');
-  const tg = state.target ? [state.target] : c.targets;
-  tg.forEach(([d, z]) => { ellipseAt(d, z, 8, '#8fbf78'); flagAt(d, z); });
-  const [tx, ty] = proj(0, 0, 0);
-  ctx.fillStyle = '#d9c49a';
-  ctx.fillRect(tx - 50, ty - 3, 100, 6);
-  const sh = trail || flatShot;
-  if (!sh) return;
-  const n = sh.n ?? sh.pts.length;
-  ctx.lineWidth = 2;
-  ctx.strokeStyle = '#8f2d28';
-  ctx.beginPath();
-  sh.pts.slice(0, n).forEach(([x, y, z], i) => {
-    const [a, b] = proj(x, y, z);
-    if (i) ctx.lineTo(a, b); else ctx.moveTo(a, b);
-  });
-  ctx.stroke();
-}
-function animate(sh, done) {
-  if (window.GM3D) {
-    try {
-      window.GM3D.update(state, course());
-      window.GM3D.shot(sh, () => { if (done) done(); });
-      return;
-    } catch (e) {
-      console.warn(e);
-      window.GM3D = null;
-      cv.style.visibility = 'visible';
-    }
-  }
-  cancelAnimationFrame(anim);
-  flatShot = sh;
-  let i = 0;
-  const step = () => {
-    i += Math.max(1, sh.pts.length / 90);
-    sh.n = Math.min(sh.pts.length, Math.floor(i));
-    draw(sh);
-    if (sh.n < sh.pts.length) anim = requestAnimationFrame(step);
-    else if (done) done();
-  };
-  if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
-    sh.n = sh.pts.length;
-    draw(sh);
-    if (done) done();
-  } else step();
-}
-
-let audioCtx;
-function beep(f, d, type) {
-  try {
-    audioCtx = audioCtx || new AudioContext();
-    const o = audioCtx.createOscillator();
-    const g = audioCtx.createGain();
-    o.type = type;
-    o.frequency.value = f;
-    g.gain.setValueAtTime(0.12, audioCtx.currentTime);
-    g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + d);
-    o.connect(g).connect(audioCtx.destination);
-    o.start();
-    o.stop(audioCtx.currentTime + d);
-  } catch (e) {}
-}
-function thwack() { beep(180, 0.1, 'triangle'); }
-
-function qualityText(r) {
-  const sim = 'Carry, total, altura y tiempo son una simulación, no un radar.';
-  const where = r.net ? 'Con red solo se lee el inicio del vuelo. ' : '';
-  if (r.source === 'prueba') return 'Prueba manual: la velocidad de la bola sale del factor del palo. ' + sim;
-  const via = r.source === 'video' ? 'el video' : 'la cámara';
-  if (r.ballEst && r.launchEst) return where + 'El palo se midió con ' + via + '. La bola y el ángulo salen del palo elegido. ' + sim;
-  if (r.ballEst) return where + 'Palo y ángulo medidos con ' + via + '. La velocidad de la bola sale del palo elegido. ' + sim;
-  if (r.launchEst) return where + 'Palo y bola medidos con ' + via + '. El ángulo sale del palo elegido. ' + sim;
-  return where + 'Palo y bola medidos con ' + via + '. El desvío lateral no se midió. ' + sim;
-}
-function sideText(r) {
-  if (!r.sideKnown) return '—';
-  if (Math.abs(L(r.side)) < 0.5) return 'Recto';
-  const way = r.side >= 0 ? 'der.' : 'izq.';
-  return F(Math.abs(r.side), 0) + ' ' + way;
-}
-function showEmptyStats() {
-  $('#carryNum').textContent = '—';
-  $('#carryUnit').textContent = u();
-  $('#hudSub').textContent = 'Total —';
-  $('#quality').textContent = 'Los números aparecen con el primer golpe.';
-  $('#metrics').innerHTML = METRICS.map((a) => `<div><small>${a}</small><b>—</b></div>`).join('');
-}
-function showStats(r) {
-  $('#carryNum').textContent = L(r.carry).toFixed(0);
-  $('#carryUnit').textContent = u();
-  $('#hudSub').textContent = 'Total ' + F(r.total, 0) + (r.tempo ? ' · Ritmo ' + r.tempo.toFixed(1) + ':1' : '');
-  const cells = [
-    r.clubMph.toFixed(0) + ' mph',
-    r.ballMph.toFixed(0) + ' mph',
-    r.launch.toFixed(1) + '°',
-    sideText(r),
-    F(r.apex, 0),
-    r.time.toFixed(1) + ' s'
-  ];
-  $('#metrics').innerHTML = METRICS.map((a, i) => `<div><small>${a}</small><b>${cells[i]}</b></div>`).join('');
-  $('#quality').textContent = qualityText(r);
-}
-function renderChart() {
-  const svg = $('#chart');
-  const rows = state.hist.slice(0, 16).reverse();
-  if (!rows.length) {
-    svg.setAttribute('aria-label', 'Sin golpes todavía');
-    svg.innerHTML = '<text x="0" y="50" fill="#3f5147" font-size="14" font-family="Liberation Sans, Arial, sans-serif">Sin golpes todavía</text>';
-    return;
-  }
-  const vals = rows.map((r) => L(r.carry));
-  const max = Math.max(...vals, 1);
-  const w = 320, h = 88, pad = 8;
-  const pts = vals.map((v, i) => {
-    const x = vals.length === 1 ? w / 2 : pad + i * (w - pad * 2) / (vals.length - 1);
-    const y = h - pad - (v / max) * (h - pad * 2);
-    return [x, y];
-  });
-  const d = pts.map((p, i) => (i ? 'L' : 'M') + p[0].toFixed(1) + ' ' + p[1].toFixed(1)).join(' ');
-  const last = pts[pts.length - 1];
-  const lastRow = rows[rows.length - 1];
-  const stem = pts.length === 1
-    ? '<line x1="' + last[0].toFixed(1) + '" y1="' + (h - pad) + '" x2="' + last[0].toFixed(1) + '" y2="' + last[1].toFixed(1) + '" stroke="#163528" stroke-width="2"/>'
-    : '';
-  svg.setAttribute('aria-label', 'Carry reciente. El último es ' + L(lastRow.carry).toFixed(0) + ' ' + u());
-  svg.innerHTML = '<line x1="8" y1="' + (h - pad) + '" x2="' + (w - 8) + '" y2="' + (h - pad) + '" stroke="#cfc6b4" stroke-width="1"/>' +
-    stem +
-    '<path d="' + d + '" fill="none" stroke="#163528" stroke-width="2"/>' +
-    '<circle cx="' + last[0].toFixed(1) + '" cy="' + last[1].toFixed(1) + '" r="3.5" fill="#8f2d28"/>';
-}
-function renderHist() {
-  const empty = state.hist.length === 0;
-  $('#histEmpty').hidden = !empty;
-  $('#histWrap').hidden = empty;
-  if (empty) $('#hist tbody').innerHTML = '';
-  if (!empty) {
-    $('#hist tbody').innerHTML = state.hist.slice(0, 30).map((r) => {
-      const pts = r.pts == null ? '—' : String(Math.round(r.pts));
-      const cells = [
-        ['Jugador', esc(r.pl)],
-        ['Palo', esc(r.club)],
-        ['mph palo', r.clubMph.toFixed(0)],
-        ['mph bola', r.ballMph.toFixed(0)],
-        ['Salida', r.launch.toFixed(1) + '°'],
-        ['Carry', F(r.carry, 0)],
-        ['Total', F(r.total, 0)],
-        ['Puntos', pts]
-      ];
-      return '<tr>' + cells.map(([l, v]) => '<td data-l="' + l + '">' + v + '</td>').join('') + '</tr>';
-    }).join('');
-  }
-  renderChart();
-}
-function refreshLabels() {
-  const g = GAMES.find((x) => x.id === state.game) || GAMES[0];
-  const extra = state.target ? ' · Bandera a ' + F(state.target[0], 0) : '';
-  $('#hudGame').textContent = g.n + ' · ' + course().n + extra;
-  $('#viewTag').textContent = VIEW_NAMES[$('#view').value] || 'Desde atrás';
-  draw();
-}
-function newTarget(silent) {
-  const g = state.game;
-  if (g === 'pin') {
-    const c = course();
-    const base = c.targets[Math.floor(Math.random() * c.targets.length)];
-    state.target = [Math.round(base[0] * (0.85 + Math.random() * 0.3)), Math.round((Math.random() - 0.5) * 10)];
-  } else if (g === 'target') {
-    state.target = [Math.round(club().launch > 25 ? 40 : 60 + Math.random() * 90), 0];
-  } else if (g === 'ladder') {
-    state.target = [[10, 20, 30][state.ladder] * YD, 0];
-  } else state.target = null;
-  store.set('ladder', state.ladder);
-  refreshLabels();
-  if (!silent) banner((GAMES.find((x) => x.id === g) || GAMES[0]).d);
-}
-function score(sh) {
-  const g = state.game;
-  const land = [sh.land[0] + sh.roll, sh.side];
-  const d = state.target ? Math.hypot(land[0] - state.target[0], land[1] - state.target[1]) / YD : 0;
-  const D = (yards) => F(yards * YD, 1);
-  if ((g === 'pin' || g === 'target' || g === 'ladder') && !state.target) {
-    return { pts: 0, msg: 'No hay bandera. Elige el juego otra vez.' };
-  }
-  if (g === 'pin') {
-    const pts = d < 2 ? 10 : d < 5 ? 5 : d < 10 ? 2 : 0;
-    return { pts, msg: 'A ' + D(d) + ' del hoyo. +' + pts + '.' };
-  }
-  if (g === 'target') {
-    const pts = d < 2 ? 25 : d < 5 ? 15 : d < 9 ? 10 : d < 14 ? 5 : 0;
-    return { pts, msg: 'A ' + D(d) + ' del centro. +' + pts + '.' };
-  }
-  if (g === 'ladder') {
-    const ok = d < 3;
-    const pts = ok ? 10 * (state.ladder + 1) : 0;
-    const finished = ok && state.ladder === 2;
-    if (ok) state.ladder = (state.ladder + 1) % 3;
-    newTarget(true);
-    const next = F(state.target[0], 0);
-    if (finished) return { pts, msg: 'Quedó a ' + D(d) + '. Escalera completa. Otra vez desde ' + next + '.' };
-    return { pts, msg: ok ? 'Quedó a ' + D(d) + '. Siguiente: ' + next + '.' : 'Quedó a ' + D(d) + '. Otra vez a ' + next + '.' };
-  }
-  if (g === 'speed') return { pts: 0, msg: '' };
-  if (g === 'tempo') return { pts: 0, msg: '' };
-  return { pts: 0, msg: 'Carry ' + F(sh.carry, 0) + '. Total ' + F(sh.total, 0) + '.' };
-}
-function registerShot(m) {
-  const c = club();
-  let clubMph = +m.clubMph;
-  let launch = m.launch == null ? c.launch : +m.launch;
-  let ballMph = m.ballMph == null ? null : +m.ballMph;
-  if (m.source === 'prueba') {
-    clubMph = Math.min(130, Math.max(20, clubMph));
-    launch = Math.min(50, Math.max(2, launch));
-    m.dir = Math.min(15, Math.max(-15, +m.dir || 0));
-  }
-  if (!(clubMph > 0) || !Number.isFinite(clubMph)) {
-    banner('No hay una velocidad de palo válida.');
-    return;
-  }
-  const ballEst = !(ballMph > 0);
-  const launchEst = !!m.launchEst;
-  if (ballEst) ballMph = clubMph * c.smash;
-  if (launchEst) launch = c.launch;
-  const sideKnown = m.dir != null && m.source === 'prueba';
-  const dir = sideKnown ? +m.dir : 0;
-  const spin = c.spin * (0.8 + 0.4 * Math.min(1, launch / (c.launch * 1.6 || 1)));
-  const sh = simulate(ballMph, launch, spin, dir);
-  const scored = score(sh);
-  let pts = scored.pts;
-  let msg = scored.msg;
-  if (state.game === 'speed') {
-    pts = Math.round(clubMph / 10);
-    msg = 'Swing a ' + clubMph.toFixed(0) + ' mph. +' + pts + '.';
-  } else if (state.game === 'tempo') {
-    if (m.tempo == null) {
-      pts = 0;
-      msg = 'El ritmo se mide con la cámara o con un video, no con Golpear.';
-    } else {
-      const e = Math.abs(m.tempo - 3);
-      pts = e < 0.25 ? 10 : e < 0.5 ? 6 : e < 1 ? 3 : 0;
-      msg = 'Ritmo ' + m.tempo.toFixed(1) + ':1. +' + pts + '.';
-    }
-  }
-  const p = state.players[state.turn];
-  const row = {
-    pl: p.n,
-    club: c.n,
-    clubMph, ballMph, launch,
-    carry: sh.carry,
-    total: sh.total,
-    apex: sh.apex,
-    time: sh.time,
-    side: sh.side,
-    sideKnown,
-    tempo: m.tempo == null ? null : m.tempo,
-    pts: state.game === 'free' ? null : pts,
-    game: state.game,
-    ballEst,
-    launchEst: launchEst || m.source === 'prueba',
-    source: m.source || 'camara',
-    net: m.source !== 'prueba' && $('#env').value === 'net'
-  };
-  state.hist.unshift(row);
-  if (state.hist.length > 40) state.hist.length = 40;
-  store.set('hist', state.hist);
-  p.shots += 1;
-  p.pts += pts || 0;
-  p.best = Math.max(p.best || 0, sh.carry);
-  store.set('players', state.players);
-  showStats(row);
-  renderHist();
-  renderPlayers();
-  banner(msg);
-  thwack();
-  animate(sh, () => {
-    if (state.players.length > 1) {
-      state.turn = (state.turn + 1) % state.players.length;
-      store.set('turn', state.turn);
-      renderPlayers();
-    }
-    if (state.game === 'pin' || state.game === 'target') newTarget(true);
-  });
-}
-
-const vid = $('#vid');
-const ov = $('#ov');
-const octx = ov.getContext('2d');
-const SW = 160, SH = 120;
-const work = document.createElement('canvas');
-work.width = SW;
-work.height = SH;
-const wctx = work.getContext('2d', { willReadFrequently: true });
-let stream = null, prev = null, loop = 0, frames = [], cooldown = 0, facing = '', blobUrl = null, camGen = 0, analyzing = false, sawShot = false;
-
-function stopAnalyze() { analyzing = false; cancelAnimationFrame(loop); }
-function run() {
-  if (analyzing) return;
-  analyzing = true;
-  const tick = () => {
-    if (!analyzing) return;
-    loop = requestAnimationFrame(tick);
-    if (vid.readyState < 2) return;
-    analyze();
-  };
-  tick();
-}
-function stopAll() {
-  camGen += 1;
-  stopAnalyze();
-  if (window.GM3D) {
-    try { window.GM3D.setVideo(null); } catch (e) {}
-  }
-  if (stream) stream.getTracks().forEach((t) => t.stop());
-  stream = null;
-  vid.onended = null;
-  vid.pause();
-  vid.srcObject = null;
-  if (blobUrl) { URL.revokeObjectURL(blobUrl); blobUrl = null; }
-  vid.removeAttribute('src');
-  try { vid.load(); } catch (e) {}
-  facing = '';
-  prev = null;
-  frames = [];
-  $('#camBox').classList.remove('show', 'mirror');
-  $('#camBack').setAttribute('aria-pressed', 'false');
-  $('#camFront').setAttribute('aria-pressed', 'false');
-}
-function camError(e) {
-  const map = {
-    NotAllowedError: 'Permiso de cámara denegado. Puedes subir un video o usar Golpear.',
-    NotFoundError: 'No hay una cámara usable. Sube un video o usa Golpear.',
-    NotReadableError: 'La cámara está ocupada por otra aplicación.',
-    OverconstrainedError: 'Esta cámara no aceptó el modo pedido. Prueba la otra.',
-    SecurityError: 'El navegador bloqueó la cámara. Hace falta HTTPS.',
-    AbortError: 'Se canceló la apertura de la cámara.'
-  };
-  banner(map[e && e.name] || 'No se pudo abrir la cámara. Sube un video o usa Golpear.');
-}
-async function startCam(facingMode) {
-  stopAll();
-  const gen = camGen;
-  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.isSecureContext) {
-    banner('La cámara pide una conexión segura (HTTPS). Aquí puedes subir un video o usar Golpear.');
-    return;
-  }
-  try {
-    stream = await navigator.mediaDevices.getUserMedia({
-      video: { facingMode: facingMode, frameRate: { ideal: 60 }, width: { ideal: 1280 } },
-      audio: false
-    });
-    if (gen !== camGen) { stream.getTracks().forEach((t) => t.stop()); stream = null; return; }
-    facing = facingMode;
-    vid.srcObject = stream;
-    await vid.play();
-    if (gen !== camGen) { stopAll(); return; }
-    $('#camLbl').textContent = facingMode === 'user' ? 'Frontal · en vivo' : 'Trasera · en vivo';
-    $('#camBox').classList.add('show');
-    $('#camBox').classList.toggle('mirror', facingMode === 'user');
-    $('#camBack').setAttribute('aria-pressed', facingMode === 'environment' ? 'true' : 'false');
-    $('#camFront').setAttribute('aria-pressed', facingMode === 'user' ? 'true' : 'false');
-    if (window.GM3D) window.GM3D.setVideo(vid);
-    sawShot = false;
-    banner('Cámara lista. Colócate y haz el swing.');
-    run();
-  } catch (e) { camError(e); }
-}
-function useFile(f) {
-  stopAll();
-  const gen = camGen;
-  if (f.type && f.type.indexOf('video/') !== 0) {
-    banner('Ese archivo no es un video.');
-    return;
-  }
-  blobUrl = URL.createObjectURL(f);
-  vid.src = blobUrl;
-  vid.muted = true;
-  vid.playbackRate = 1;
-  $('#camLbl').textContent = 'Video';
-  $('#camBox').classList.add('show');
-  $('#camBox').classList.remove('mirror');
-  if (window.GM3D) window.GM3D.setVideo(vid);
-  sawShot = false;
-  banner('Analizando el video…');
-  vid.onended = () => {
-    stopAnalyze();
-    if (!sawShot) banner('Video terminado. No se vio un swing claro. Prueba más luz, más cerca, o sube la sensibilidad.');
-  };
-  vid.play().then(() => { if (gen === camGen) run(); }).catch(() => banner('No se pudo reproducir ese video.'));
-}
-function frameTime() { return vid.srcObject ? performance.now() / 1000 : vid.currentTime; }
-function analyze() {
-  if (!$('#camBox').classList.contains('show')) return;
-  wctx.save();
-  if (facing === 'user' && vid.srcObject) { wctx.translate(SW, 0); wctx.scale(-1, 1); }
-  wctx.drawImage(vid, 0, 0, SW, SH);
-  wctx.restore();
-  const img = wctx.getImageData(0, 0, SW, SH).data;
-  const t = frameTime();
-  const g = new Uint8Array(SW * SH);
-  for (let i = 0, j = 0; i < g.length; i++, j += 4) g[i] = (img[j] * 3 + img[j + 1] * 6 + img[j + 2]) / 10;
-  const dpr = Math.min(devicePixelRatio || 1, 2);
-  const ow = Math.max(1, Math.round(ov.clientWidth * dpr));
-  const oh = Math.max(1, Math.round(ov.clientHeight * dpr));
-  if (ov.width !== ow || ov.height !== oh) { ov.width = ow; ov.height = oh; }
-  octx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  octx.clearRect(0, 0, ov.clientWidth, ov.clientHeight);
-  if (!prev) { prev = g; return; }
-  const th = +$('#sens').value;
-  let n = 0, sx = 0, sy = 0, minY = SH;
-  const bright = [];
-  for (let y = 0; y < SH; y++) {
-    for (let x = 0; x < SW; x++) {
-      const i = y * SW + x;
-      const diff = Math.abs(g[i] - prev[i]);
-      if (diff > th) {
-        n++; sx += x; sy += y;
-        if (y < minY) minY = y;
-        if (g[i] > 215 && bright.length < 80) bright.push([x, y]);
-      }
-    }
-  }
-  prev = g;
-  const energy = n / (SW * SH);
-  const cx = n ? sx / n : 0;
-  const cy = n ? sy / n : 0;
-  frames.push({ t, e: energy, cx, cy, top: minY, bright });
-  if (frames.length > 240) frames.shift();
-  const kx = ov.clientWidth / SW, ky = ov.clientHeight / SH;
-  if (n && ov.clientWidth) {
-    octx.fillStyle = '#f4efe4';
-    octx.beginPath();
-    octx.arc(cx * kx, cy * ky, 6, 0, Math.PI * 2);
-    octx.fill();
-  }
-  if (ov.clientWidth) {
-    octx.fillStyle = '#163528';
-    octx.fillRect(0, ov.clientHeight - 6, ov.clientWidth, 6);
-    octx.fillStyle = energy > 0.06 ? '#8f2d28' : '#d7c39a';
-    octx.fillRect(0, ov.clientHeight - 6, Math.min(1, energy * 6) * ov.clientWidth, 6);
-  }
-  if (cooldown > t) return;
-  detectSwing(t);
-}
-function detectSwing(t) {
-  const recent = frames.filter((h) => t - h.t < 2.5);
-  if (recent.length < 8) return;
-  const peak = recent.reduce((a, b) => b.e > a.e ? b : a);
-  const last = recent[recent.length - 1];
-  if (peak.e < 0.045 || last.e > peak.e * 0.35 || t - peak.t < 0.25) return;
-  const start = recent.find((h) => h.e > 0.008 && h.t > peak.t - 2.2) || recent[0];
-  const pre = recent.filter((h) => h.t >= start.t && h.t <= peak.t && h.e > 0.005);
-  const topF = pre.reduce((a, b) => b.top < a.top ? b : a, pre[0] || peak);
-  const back = Math.max(0.05, topF.t - start.t);
-  const down = Math.max(0.05, peak.t - topF.t);
-  const tempo = Math.min(6, back / down);
-  const win = recent.filter((h) => Math.abs(h.t - peak.t) < 0.12 && h.e > 0.01);
-  let v = 0;
-  for (let i = 1; i < win.length; i++) {
-    const a = win[i - 1], b = win[i];
-    const dt = Math.max(1 / 240, b.t - a.t);
-    v = Math.max(v, Math.hypot(b.cx - a.cx, b.cy - a.cy) / dt);
-  }
-  const dist = Math.min(6, Math.max(0.5, +$('#dist').value || 2));
-  const fovW = 2 * dist * Math.tan(32 * Math.PI / 180);
-  const mps = v * fovW / SW * 2.4;
-  let clubMph = mps * 2.237;
-  let launch = null, ballMph = null;
-  const track = $('#mode').value === 'ball' && $('#env').value !== 'indoor';
-  if (track) {
-    const win2 = $('#env').value === 'net' ? 0.1 : 0.25;
-    const after = recent.filter((h) => h.t > peak.t && h.t < peak.t + win2 && h.bright.length);
-    const path = after.map((h) => {
-      const b = h.bright;
-      return [b.reduce((s, p) => s + p[0], 0) / b.length, b.reduce((s, p) => s + p[1], 0) / b.length, h.t];
-    });
-    if (path.length >= 2) {
-      const a = path[0], b = path[path.length - 1];
-      const dx = Math.abs(b[0] - a[0]);
-      const dy = a[1] - b[1];
-      if (dx + Math.abs(dy) > 3) {
-        launch = Math.max(1, Math.min(55, Math.atan2(dy, dx) * 180 / Math.PI));
-        const bv = Math.hypot(dx, dy) / Math.max(0.01, b[2] - a[2]) * fovW / SW * 2.237;
-        if (bv > 20 && bv < 220) ballMph = bv;
-      }
-    }
-  }
-  if (ballMph && ballMph < clubMph * 1.05) clubMph = ballMph / club().smash;
-  if (!(clubMph > 15 && clubMph < 150)) {
-    cooldown = t + 1.2;
-    banner('Lectura descartada: no se ve una velocidad de palo creíble. Ajusta la distancia de la cámara o la sensibilidad.');
-    return;
-  }
-  cooldown = t + 2.2;
-  frames = [];
-  sawShot = true;
-  registerShot({
-    clubMph,
-    ballMph,
-    launch,
-    tempo,
-    dir: null,
-    source: vid.srcObject ? 'camara' : 'video',
-    ballEst: ballMph == null,
-    launchEst: launch == null
-  });
-}
-
-function syncRanges() {
-  $('#mClubOut').textContent = Math.round(+$('#mClub').value) + ' mph';
-  $('#mLaunchOut').textContent = Math.round(+$('#mLaunch').value) + '°';
-  const dir = Math.round(+$('#mDir').value);
-  $('#mDirOut').textContent = dir === 0 ? 'Recto' : (dir > 0 ? dir + '° der.' : Math.abs(dir) + '° izq.');
-  $('#sensOut').textContent = String(Math.round(+$('#sens').value));
-}
-function envNote() {
-  const v = $('#env').value;
-  const map = {
-    range: 'Al aire libre se puede seguir la bola si el modo es Con bola.',
-    net: 'Hacia una red solo se leen los primeros instantes. El vuelo largo se calcula.',
-    indoor: 'En interior no se sigue la bola. El modo queda en Sin bola y el vuelo sale del palo.'
-  };
-  $('#envNote').textContent = map[v] || '';
-}
-function renderGames() {
-  $('#gameList').innerHTML = GAMES.map((g) => {
-    const on = g.id === state.game;
-    return '<button type="button" class="rowbtn plain' + (on ? ' sel' : '') + '" data-g="' + g.id + '" aria-pressed="' + (on ? 'true' : 'false') + '">' +
-      '<span class="rowtxt"><strong>' + esc(g.n) + '</strong><small>' + esc(g.d) + '</small></span>' +
-      '<span class="go">' + (on ? 'Medir' : 'Elegir') + '</span></button>';
-  }).join('');
-}
-function renderCourses() {
-  $('#courseList').innerHTML = COURSES.map((c) => {
-    const on = c.id === state.course;
-    return '<button type="button" class="rowbtn' + (on ? ' sel' : '') + '" data-c="' + c.id + '" aria-pressed="' + (on ? 'true' : 'false') + '">' +
-      '<span class="swatch s-' + c.id + '" aria-hidden="true"></span><span class="rowtxt"><strong>' + esc(c.n) + '</strong><small>' + esc(c.d) + '</small></span>' +
-      '<span class="go">' + (on ? 'Ver' : 'Usar') + '</span></button>';
-  }).join('');
-}
-function renderPlayers() {
-  const body = $('#pTable tbody');
-  body.innerHTML = state.players.map((p, i) => {
-    const name = (i === state.turn ? '<span class="now">Ahora</span> ' : '') + esc(p.n);
-    const del = state.players.length > 1 ? '<button type="button" data-del="' + i + '">Quitar</button>' : '';
-    const cells = [
-      ['Jugador', name],
-      ['Golpes', String(p.shots)],
-      ['Puntos', String(p.pts)],
-      ['Mejor carry', p.shots ? F(p.best, 0) : '—'],
-      ['', del]
-    ];
-    return '<tr>' + cells.map(([l, v]) => '<td data-l="' + l + '">' + v + '</td>').join('') + '</tr>';
-  }).join('');
-  $('#turnName').textContent = state.players[state.turn].n;
-}
-function renderModel() {
-  const rows = CLUBS.map((c) => '<tr><td data-l="Palo">' + esc(c.n) + '</td><td data-l="Bola / palo">' + c.smash.toFixed(2) + '</td><td data-l="Salida">' + c.launch + '°</td><td data-l="Efecto">' + c.spin + ' rpm</td></tr>').join('');
-  $('#model').innerHTML = '<thead><tr><th>Palo</th><th>Bola / palo</th><th>Salida</th><th>Efecto</th></tr></thead><tbody>' + rows + '</tbody>';
-}
-function show(t) {
-  document.querySelectorAll('main > section').forEach((s) => { s.hidden = s.id !== t; });
-  document.querySelectorAll('#tabs button').forEach((b) => {
-    const on = b.dataset.t === t;
-    b.classList.toggle('on', on);
-    if (on) b.setAttribute('aria-current', 'page');
-    else b.removeAttribute('aria-current');
-  });
-  if (t === 'monitor') {
-    requestAnimationFrame(() => {
-      size();
-      if (window.GM3D && window.GM3D.resize) window.GM3D.resize();
-    });
-  }
-  if (t === 'juegos') renderGames();
-  if (t === 'campos') renderCourses();
-  if (t === 'jugadores') renderPlayers();
-}
-
-$('#camBack').onclick = () => startCam('environment');
-$('#camFront').onclick = () => startCam('user');
-$('#stop').onclick = () => {
-  const live = !!(stream || vid.srcObject || vid.currentSrc || blobUrl);
-  stopAll();
-  banner(live ? 'Cámara y video detenidos.' : 'No hay cámara ni video activos.');
-};
-$('#vidBtn').onclick = () => $('#file').click();
-$('#file').onchange = (e) => {
-  const f = e.target.files && e.target.files[0];
-  e.target.value = '';
-  if (f) useFile(f);
-};
-$('#club').onchange = () => {
-  store.set('club', $('#club').value);
-  $('#mLaunch').value = club().launch;
-  syncRanges();
-  store.set('mLaunch', +$('#mLaunch').value);
-};
-$('#mode').onchange = () => {
-  if ($('#mode').value === 'ball' && $('#env').value === 'indoor') $('#env').value = 'range';
-  store.set('mode', $('#mode').value);
-  store.set('env', $('#env').value);
-  envNote();
-};
-$('#env').onchange = () => {
-  if ($('#env').value === 'indoor') $('#mode').value = 'noball';
-  store.set('env', $('#env').value);
-  store.set('mode', $('#mode').value);
-  envNote();
-};
-$('#unit').onchange = () => {
-  UNIT = $('#unit').value === 'm' ? 'm' : 'yd';
-  try { localStorage.setItem('gm_unit', UNIT); } catch (e) {}
-  refreshLabels();
-  renderHist();
-  renderPlayers();
-  if (state.hist[0]) showStats(state.hist[0]);
-  else showEmptyStats();
-};
-$('#view').onchange = () => {
-  store.set('view', $('#view').value);
-  refreshLabels();
-  if (window.GM3D) window.GM3D.setView($('#view').value);
-  else banner('Esa vista pide el campo 3D. Mientras tanto se ve el dibujo desde atrás.');
-};
-$('#dist').onchange = () => {
-  $('#dist').value = Math.min(6, Math.max(0.5, +$('#dist').value || 2));
-  store.set('dist', +$('#dist').value);
-};
-$('#sens').oninput = () => { syncRanges(); store.set('sens', +$('#sens').value); };
-['mClub', 'mLaunch', 'mDir'].forEach((id) => {
-  $('#' + id).oninput = () => { syncRanges(); store.set(id, +$('#' + id).value); };
-});
-$('#manualHit').onclick = () => registerShot({
-  clubMph: +$('#mClub').value,
-  launch: +$('#mLaunch').value,
-  dir: +$('#mDir').value,
-  ballMph: null,
-  tempo: null,
-  source: 'prueba',
-  ballEst: true,
-  launchEst: false
-});
-$('#clearHist').onclick = () => {
-  if (!state.hist.length) { banner('La lista ya está vacía.'); return; }
-  state.hist = [];
-  store.set('hist', []);
-  renderHist();
-  showEmptyStats();
-  banner('Lista borrada. El campo sigue mostrando el último vuelo. Los puntos de los jugadores no cambian.');
-};
-$('#gameList').onclick = (e) => {
-  const btn = e.target.closest('[data-g]');
-  if (!btn) return;
-  state.game = btn.dataset.g;
-  state.ladder = 0;
-  store.set('game', state.game);
-  store.set('ladder', 0);
-  if (state.game === 'ladder') {
-    state.course = 'chip';
-    store.set('course', 'chip');
-    $('#club').value = 'SW';
-    store.set('club', 'SW');
-    $('#mLaunch').value = club().launch;
-    syncRanges();
-  }
-  if (state.game === 'speed') {
-    $('#mode').value = 'noball';
-    store.set('mode', 'noball');
-    envNote();
-  }
-  renderGames();
-  renderCourses();
-  show('monitor');
-  newTarget(false);
-};
-$('#courseList').onclick = (e) => {
-  const btn = e.target.closest('[data-c]');
-  if (!btn) return;
-  state.course = btn.dataset.c;
-  store.set('course', state.course);
-  if (state.course === 'indoor') {
-    $('#env').value = 'net';
-    store.set('env', 'net');
-    envNote();
-  }
-  renderCourses();
-  show('monitor');
-  newTarget(true);
-  banner(course().n + '. ' + course().d);
-};
-$('#pForm').onsubmit = (e) => {
-  e.preventDefault();
-  if (state.players.length >= 8) {
-    $('#pMsg').textContent = 'Máximo 8 jugadores.';
-    return;
-  }
-  let n = $('#pName').value.trim().replace(/\s+/g, ' ');
-  if (!n) n = 'Jugador ' + (state.players.length + 1);
-  n = n.slice(0, 24);
-  state.players.push({ n, shots: 0, pts: 0, best: 0 });
-  $('#pName').value = '';
-  store.set('players', state.players);
-  renderPlayers();
-  $('#pMsg').textContent = 'Se agregó ' + n + '.';
-  $('#pName').focus();
-};
-$('#pTable').onclick = (e) => {
-  const btn = e.target.closest('[data-del]');
-  if (!btn || state.players.length < 2) return;
-  const i = +btn.dataset.del;
-  const name = state.players[i] ? state.players[i].n : '';
-  state.players.splice(i, 1);
-  if (state.turn > i) state.turn -= 1;
-  if (state.turn >= state.players.length) state.turn = 0;
-  store.set('players', state.players);
-  store.set('turn', state.turn);
-  renderPlayers();
-  $('#pMsg').textContent = 'Se quitó a ' + name + '.';
-};
-$('#resetScores').onclick = () => {
-  state.players.forEach((p) => { p.shots = 0; p.pts = 0; p.best = 0; });
-  state.turn = 0;
-  store.set('players', state.players);
-  store.set('turn', 0);
-  renderPlayers();
-  $('#pMsg').textContent = 'Puntos en cero. La lista de golpes sigue en Medir.';
-};
-$('#tabs').onclick = (e) => {
-  const btn = e.target.closest('[data-t]');
-  if (btn) show(btn.dataset.t);
-};
-
-addEventListener('gm3d', () => {
-  try {
-    if (!window.GM3D) return;
-    window.GM3D.setView($('#view').value);
-    if (vid.srcObject || vid.currentSrc) window.GM3D.setVideo(vid);
-    draw();
-    if ($('#banner').textContent.indexOf('campo 3D') !== -1) banner('Campo 3D listo.');
-  } catch (e) { console.warn(e); }
-});
-addEventListener('gm3d-lost', () => {
-  cv.style.visibility = 'visible';
-  banner('Se perdió la vista 3D. Sigue el dibujo plano.');
-  size();
-});
-document.addEventListener('visibilitychange', () => {
-  if (document.hidden) stopAnalyze();
-  else if ($('#camBox').classList.contains('show') && !vid.ended) run();
-});
-
-syncRanges();
-envNote();
-renderGames();
-renderCourses();
-renderPlayers();
-renderModel();
-newTarget(true);
-if (state.hist[0]) {
-  showStats(state.hist[0]);
-  renderHist();
-  banner('Hay golpes guardados en este navegador.');
-} else {
-  showEmptyStats();
-  renderHist();
-}
-size();
-setTimeout(() => {
-  if (window.GM3D || $('#banner').dataset.lock) return;
-  banner('El campo 3D no cargó. El dibujo plano sigue activo y los números también.');
-}, 8000);
-if ('serviceWorker' in navigator && location.protocol === 'https:') {
-  navigator.serviceWorker.register('sw.js').catch(() => {});
-}
 }
 </script>
-<script type="module" src="scene.js"></script>
+<!-- Todos los módulos a la vez; si no, el navegador los descubre en cascada. Van después del importmap. -->
+<link rel="modulepreload" href="js/analytics.js?v=4-4038bd154e17">
+<link rel="modulepreload" href="js/camera.js?v=4-4038bd154e17">
+<link rel="modulepreload" href="js/catalog.js?v=4-4038bd154e17">
+<link rel="modulepreload" href="js/charts.js?v=4-4038bd154e17">
+<link rel="modulepreload" href="js/controls.js?v=4-4038bd154e17">
+<link rel="modulepreload" href="js/field2d.js?v=4-4038bd154e17">
+<link rel="modulepreload" href="js/flight.js?v=4-4038bd154e17">
+<link rel="modulepreload" href="js/flightview.js?v=4-4038bd154e17">
+<link rel="modulepreload" href="js/games.js?v=4-4038bd154e17">
+<link rel="modulepreload" href="js/i18n.js?v=4-4038bd154e17">
+<link rel="modulepreload" href="js/markup.js?v=4-4038bd154e17">
+<link rel="modulepreload" href="js/session.js?v=4-4038bd154e17">
+<link rel="modulepreload" href="js/sheet.js?v=4-4038bd154e17">
+<link rel="modulepreload" href="js/storage.js?v=4-4038bd154e17">
+<link rel="modulepreload" href="js/swing.js?v=4-4038bd154e17">
+<link rel="modulepreload" href="js/theme.js?v=4-4038bd154e17">
+<link rel="modulepreload" href="js/units.js?v=4-4038bd154e17">
+<script type="module" src="js/app.js?v=4-4038bd154e17"></script>
+<!-- El campo 3D (three.js) se pide cuando la app ya funciona. Mientras llega se usa el dibujo plano. -->
+<script type="module">import("./scene.js?v=4-4038bd154e17").catch((err) => console.warn('Campo 3D no disponible', err));</script>
 </body>
 </html>
