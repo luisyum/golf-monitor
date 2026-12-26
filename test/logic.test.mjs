@@ -136,6 +136,11 @@ test('guardado: claves y formato de siempre', () => {
   store.set('turn', 2);
   store.set('view', 'aerial');
   assert.deepEqual([area.data.gm_unit, area.data.gm_turn, area.data.gm_view], ['yd', '2', '"aerial"']);
+  assert.deepEqual(store.getAim(), { x: 0.5, y: 0.78 });
+  store.setAim({ x: 0.4, y: 0.7 });
+  assert.equal(area.data.gm_aim, '{"x":0.4,"y":0.7}');
+  area.data.gm_aim = '{"x":9}';
+  assert.deepEqual(store.getAim(), { x: 0.5, y: 0.78 });
 });
 
 test('guardado: funciona aunque el navegador bloquee localStorage', () => {

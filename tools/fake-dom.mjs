@@ -81,6 +81,7 @@ class Node extends Emitter {
   get visible() { for (let n = this; n; n = n.parentNode) if (n.hidden) return false; return true; }
   get clientWidth() { return this.visible ? this.box.width : 0; }
   get clientHeight() { return this.visible ? this.box.height : 0; }
+  scrollTo() {}
   get offsetHeight() { return this.clientHeight; }
   getBoundingClientRect() { return { left: 0, top: 0, bottom: this.box.height, right: this.box.width, ...this.box }; }
   get textContent() { return this.childNodes.map((n) => (typeof n === 'string' ? n : n.textContent)).join(''); }

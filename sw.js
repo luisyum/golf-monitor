@@ -1,6 +1,6 @@
 // Guarda una copia completa y coherente de la app para usarla sin conexión.
 // VERSION la escribe `node tools/version.mjs`: es la misma que llevan los ?v= de index.html.
-const VERSION = '4-4038bd154e17';
+const VERSION = '4-774b5c758f00';
 const CACHE = 'gm-v' + VERSION;
 
 const SCRIPTS = [
@@ -11,7 +11,9 @@ const SCRIPTS = [
   'js/catalog.js',
   'js/charts.js',
   'js/controls.js',
+  'js/detector.js',
   'js/field2d.js',
+  'js/geometry.js',
   'js/flight.js',
   'js/flightview.js',
   'js/games.js',
@@ -22,7 +24,8 @@ const SCRIPTS = [
   'js/storage.js',
   'js/swing.js',
   'js/theme.js',
-  'js/units.js'
+  'js/units.js',
+  'js/vision.js'
 ];
 const ASSETS = ['manifest.webmanifest', 'icon.svg', 'favicon.ico', 'icons/apple-touch-icon.png', 'icons/icon-192.png', 'icons/icon-512.png'];
 const FILES = [

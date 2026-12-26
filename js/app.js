@@ -4,7 +4,7 @@ import { CLUBS, COURSES, GAMES, DEFAULT_CLUB, findClub, findCourse, findGame } f
 import { simulate, resolveShot, clamp } from './flight.js';
 import { makeTarget, scoreShot, readyText, ringYards } from './games.js';
 import { createStore, normPlayers, normTurn, normHist, cleanName, newPlayer, MAX_PLAYERS, MAX_HIST } from './storage.js';
-import { readSwing } from './swing.js';
+import { clampAim, DEFAULT_AIM } from './geometry.js';
 import { replay } from './analytics.js';
 import { tempoBar } from './charts.js';
 import { LANG_PREFS, resolveLang, createL10n } from './i18n.js';
@@ -51,6 +51,7 @@ const state = {
   stage: store.oneOf('stage', STAGES, 'field'),
   facing: store.oneOf('facing', ['environment', 'user'], 'environment'),
   sound: store.oneOf('sound', [true, false], true),
+  aim: store.getAim(),
   // Lo que se ve ahora
   target: null,
   rings: [], // radios en metros de los anillos que dan puntos
@@ -181,10 +182,31 @@ function setView(view) {
   if (!with3d((field) => field.setView(view)) && view !== 'field') say('need3d', true);
 }
 // En el celular el botón queda debajo del escenario: al registrar un golpe se sube a verlo.
+let viewerPick = null; // si el usuario elige una vista, se respeta
+let flightBack = 0;
+function showViewer(which) {
+  const live = camera && camera.active();
+  const cam = which === 'camera' && live;
+  ui.camBox.classList.toggle('parked', !cam);
+  ui.stage.hidden = false;
+  ui.stage.style.visibility = cam ? 'hidden' : 'visible';
+  if (cam) {
+    with3d((field) => field.cover(true));
+    flat.cover(true);
+  } else {
+    renderStage();
+  }
+  for (const b of ui.viewerSel.querySelectorAll('[data-view]')) {
+    b.setAttribute('aria-pressed', String(b.dataset.view === which || (!cam && b.dataset.view === state.stage && which !== 'camera')));
+  }
+}
 function revealStage() {
-  const box = ui.stage.getBoundingClientRect();
-  if (box.top >= 0 && box.bottom <= innerHeight) return;
-  scrollTo({ top: 0, behavior: reducedMotion() ? 'auto' : 'smooth' });
+  viewerPick = null;
+  showViewer(state.stage);
+  clearTimeout(flightBack);
+  flightBack = setTimeout(() => {
+    if (!viewerPick && camera.active()) showViewer('camera');
+  }, 2000 + (reducedMotion() ? 0 : 1800));
 }
 
 /* ---------- Sonido ---------- */
@@ -229,6 +251,12 @@ function renderReadout() {
   ui.metrics.innerHTML = html.metricsHtml(r, U, t);
   ui.tempo.innerHTML = r ? tempoBar(r.tempo, t) : '';
   ui.quality.textContent = r ? html.qualityText(r, t) : t.numbersEmpty;
+  const est = (v, flag) => (v == null ? '—' : v) + (flag ? ' ' + t.est : '');
+  ui.hudMetrics.innerHTML = r
+    ? `<div><span>${t.club}</span><b>${r.clubMph.toFixed(0)}</b></div>` +
+      `<div><span>${t.ball}</span><b>${est(r.ballMph.toFixed(0), r.ballEst)}</b></div>` +
+      `<div><span>${t.launch}</span><b>${est(r.launch.toFixed(1) + '°', r.launchEst && r.source !== 'prueba')}</b></div>`
+    : `<div><span>${t.club}</span><b>—</b></div><div><span>${t.ball}</span><b>—</b></div><div><span>${t.launch}</span><b>—</b></div>`;
 }
 function renderClub() {
   ui.clubLine.innerHTML = html.clubLine(club(), t);
@@ -295,10 +323,10 @@ let tab = 'monitor';
 function show(id, { top = false } = {}) {
   const smooth = reducedMotion() ? 'auto' : 'smooth';
   if (id === tab) { // tocar la pestaña activa sube al principio
-    scrollTo({ top: 0, behavior: smooth });
+    ui.contenido.scrollTop = 0;
     return;
   }
-  scrolls[tab] = scrollY;
+  scrolls[tab] = ui.contenido.scrollTop;
   tab = id;
   for (const s of screens) s.hidden = s.id !== id;
   for (const b of tabButtons) {
@@ -308,7 +336,7 @@ function show(id, { top = false } = {}) {
   ui.mast.classList.remove('scrolled');
   ui.mastTitle.textContent = t[TAB_TITLES[id]];
   renderAll();
-  scrollTo(0, top ? 0 : scrolls[id] || 0);
+  ui.contenido.scrollTop = top ? 0 : scrolls[id] || 0;
 }
 const titles = new IntersectionObserver((entries) => {
   for (const e of entries) {
@@ -329,7 +357,13 @@ function nextTurn() {
   if (state.game === 'pin' || state.game === 'target') newTarget();
   renderAll();
 }
+let pendingEst = null;
+function clearEstimate() {
+  pendingEst = null;
+  if (ui.registerEst) ui.registerEst.hidden = true;
+}
 function registerShot(m) {
+  clearEstimate();
   land(); // si la bola anterior sigue en el aire, su turno termina antes de anotar este golpe
   const c = club();
   const hit = resolveShot(m, c);
@@ -416,20 +450,44 @@ const announceLatest = () => {
 /* ---------- Cámara ---------- */
 
 const trackBall = () => state.mode === 'ball' && state.env !== 'indoor';
+function setAimStatus(key, extra) {
+  const raw = t[key];
+  const text = typeof raw === 'function' ? raw(extra && extra.fps) : (raw || t.aimSearch);
+  if (ui.aimStatusText.textContent !== text) ui.aimStatusText.textContent = text;
+  ui.aimStatus.dataset.state = key === 'aimReady' ? 'lista' : key === 'aimFound' ? 'detectada' : 'buscando';
+}
 const camera = createCamera({
   ui,
   say,
   trackBall,
   threshold: () => num('sens'),
-  read: (frames, now) => readSwing(frames, now, {
-    dist: num('dist'),
-    trackBall: trackBall(),
-    net: state.env === 'net',
-    smash: club().smash
-  }),
-  onSwing: registerShot,
+  dist: () => num('dist'),
+  smash: () => club().smash,
+  envNet: () => state.env === 'net',
+  aim: () => state.aim,
+  setAim: (v) => { state.aim = clampAim(v); store.setAim(state.aim); },
+  sheetOpen: () => !!(ui.prueba.open || ui.calibrar.open || ui.detalle.open || ui.ajustes.open || ui.ayuda.open),
+  onSwing: (m) => {
+    if (ui.prueba.open || ui.calibrar.open || ui.detalle.open || ui.ajustes.open || ui.ayuda.open) return;
+    registerShot(m);
+    setAimStatus(m.ballMph != null ? 'shotMeasured' : (m.launch != null ? 'shotAngle' : 'shotNoPath'));
+  },
+  onReject: (ev) => {
+    pendingEst = ev.estimate || null;
+    ui.registerEst.hidden = !pendingEst;
+    const key = { practice: 'practice', removed: 'ballRemoved', noball: 'noBall', club: 'clubBad', 'video-end': pendingEst ? 'noBall' : 'videoNoSwing' }[ev.reason] || 'discarded';
+    setAimStatus(key);
+    say(key, true);
+  },
+  onStatus: (key, extra) => setAimStatus(key, extra),
   onVideo: (video) => with3d((field) => field.setVideo(video)),
-  onChange: () => renderCapture()
+  onChange: () => {
+    renderCapture();
+    const live = camera.active();
+    if (!live) clearEstimate();
+    ui.viewerSel.querySelector('[data-view="camera"]').hidden = !live;
+    showViewer(live && !viewerPick ? 'camera' : state.stage);
+  }
 });
 function useFacing(facing) {
   put('facing', facing);
@@ -505,6 +563,7 @@ ui.viewBtn.onclick = () => setView(VIEWS[(VIEWS.indexOf(state.view) + 1) % VIEWS
 ui.camBtn.onclick = () => {
   if (!camera.active()) { camera.start(state.facing); return; }
   camera.stop();
+  clearEstimate();
   say('camStopped');
 };
 ui.camFlip.onclick = () => useFacing(state.facing === 'user' ? 'environment' : 'user');
@@ -519,12 +578,33 @@ for (const id of ['sens', 'dist', 'mClub', 'mLaunch', 'mDir']) {
   ui[id].oninput = () => { syncRanges(); if (id === 'dist') renderSetup(); };
   ui[id].onchange = () => store.set(id, num(id));
 }
-ui.manualHit.onclick = () => registerShot({
-  clubMph: num('mClub'),
-  launch: num('mLaunch'),
-  dir: num('mDir'),
-  source: 'prueba'
-});
+ui.manualHit.onclick = () => {
+  sheets.close();
+  registerShot({
+    clubMph: num('mClub'),
+    launch: num('mLaunch'),
+    dir: num('mDir'),
+    source: 'prueba'
+  });
+};
+ui.trialBtn.onclick = () => sheets.open(ui.prueba);
+ui.calibBtn.onclick = () => sheets.open(ui.calibrar);
+ui.readout.onclick = () => sheets.open(ui.detalle);
+ui.centerAim.onclick = () => camera.centerAim();
+ui.registerEst.onclick = () => {
+  if (!pendingEst) return;
+  const est = pendingEst;
+  pendingEst = null;
+  ui.registerEst.hidden = true;
+  registerShot({ clubMph: est.clubMph, ballMph: null, launch: null, tempo: est.tempo, source: camera.source() === 'video' ? 'video' : 'camara' });
+};
+ui.viewerSel.onclick = (e) => {
+  const btn = e.target.closest('[data-view]');
+  if (!btn) return;
+  viewerPick = btn.dataset.view;
+  if (btn.dataset.view !== 'camera') setStage(btn.dataset.view);
+  showViewer(btn.dataset.view);
+};
 ui.sound.onchange = () => { put('sound', ui.sound.checked); thwack(); };
 
 const confirm = createConfirm(ui.confirmar);
@@ -644,7 +724,7 @@ ui.tabs.onclick = (e) => {
   const btn = e.target.closest('[data-tab]');
   if (btn) show(btn.dataset.tab);
 };
-const sheets = createSheets([ui.ajustes, ui.ayuda]);
+const sheets = createSheets([ui.ajustes, ui.ayuda, ui.prueba, ui.calibrar, ui.detalle]);
 ui.openSettings.onclick = () => sheets.open(ui.ajustes);
 ui.openHelp.onclick = () => sheets.open(ui.ayuda);
 
@@ -681,7 +761,8 @@ function keep3dOffline() {
 }
 // Guardar la app baja todo otra vez: se hace al final, para no competir con el arranque.
 function goOffline() {
-  if (navigator.serviceWorker && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+  const local = location.hostname === 'localhost' || location.hostname === '127.0.0.1';
+  if (navigator.serviceWorker && (location.protocol === 'https:' || local)) navigator.serviceWorker.register('sw.js').catch(() => {});
 }
 function use3d() {
   const ready = with3d((field) => {
@@ -736,7 +817,7 @@ document.documentElement.classList.remove('wait');
 // Si el campo 3D terminó de cargar antes que este módulo, su aviso ya pasó.
 if (window.GM3D) use3d();
 
-new ResizeObserver(() => { flat.resize(); plot.draw(); }).observe(ui.stage);
+new ResizeObserver(() => { flat.resize(); plot.draw(); }).observe(ui.viewer);
 new ResizeObserver(() => session.resize()).observe(ui.chartBox);
 document.addEventListener('touchstart', () => {}, { passive: true }); // Safari solo aplica :active si hay uno
 setTimeout(() => {
