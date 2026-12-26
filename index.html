@@ -121,8 +121,11 @@ html.wait body { visibility: hidden; } /* evita ver un instante en español ante
 html.sheet-open { overflow: hidden; }
 body {
   margin: 0;
-  min-height: 100vh;
-  min-height: 100dvh;
+  height: 100vh;
+  height: 100dvh;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-areas: "mast" "main" "tabs";
   overflow-x: clip;
   background: var(--paper);
   color: var(--ink);
@@ -185,6 +188,7 @@ h3.eyebrow { font-family: var(--sans); font-weight: 600; letter-spacing: 0.09em;
 /* ---------- Encabezado ---------- */
 
 .mast {
+  grid-area: mast;
   position: sticky;
   top: 0;
   z-index: 20;
@@ -192,7 +196,7 @@ h3.eyebrow { font-family: var(--sans); font-weight: 600; letter-spacing: 0.09em;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  min-height: calc(56px + var(--safe-t));
+  min-height: calc(44px + var(--safe-t));
   padding: var(--safe-t) calc(6px + var(--safe-r)) 0 calc(16px + var(--safe-l));
   background: var(--mast);
   color: #f7f3ea;
@@ -223,11 +227,9 @@ h3.eyebrow { font-family: var(--sans); font-weight: 600; letter-spacing: 0.09em;
 /* ---------- Barra de pestañas ---------- */
 
 .tabbar {
-  position: fixed;
+  grid-area: tabs;
+  position: relative;
   z-index: 20;
-  left: 0;
-  right: 0;
-  bottom: 0;
   display: flex;
   height: var(--bar);
   padding: 0 var(--safe-r) var(--safe-b) var(--safe-l);
@@ -255,8 +257,13 @@ h3.eyebrow { font-family: var(--sans); font-weight: 600; letter-spacing: 0.09em;
 /* ---------- Pantallas ---------- */
 
 main {
-  padding: 12px calc(14px + var(--safe-r)) calc(var(--bar) + 28px) calc(14px + var(--safe-l));
+  grid-area: main;
   min-width: 0;
+  min-height: 0;
+  overflow-x: clip;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 8px calc(10px + var(--safe-r)) 8px calc(10px + var(--safe-l));
 }
 main:focus { outline: none; }
 .screen, .stack, .split, .setupcols { display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr); align-content: start; }
@@ -423,7 +430,7 @@ input[type="range"]::-webkit-slider-thumb {
 input[type="range"]::-moz-range-thumb { width: 28px; height: 28px; border: 0; border-radius: 50%; background: var(--knob); box-shadow: 0 3px 8px rgba(0, 0, 0, 0.24); }
 
 /* Fila de fichas que se desplaza hacia los lados dentro de su caja */
-.rail { display: flex; gap: 7px; margin: 0 -14px; padding: 2px 14px; overflow: auto hidden; overscroll-behavior-x: contain; scrollbar-width: none; }
+.rail { display: flex; gap: 7px; margin: 0; padding: 2px 0; overflow: auto hidden; overscroll-behavior-x: contain; scrollbar-width: none; max-width: 100%; }
 .rail::-webkit-scrollbar { display: none; width: 0; height: 0; }
 #clubs { min-height: 54px; } /* el alto de las fichas, que llegan con los módulos */
 .chip {
@@ -448,11 +455,46 @@ input[type="range"]::-moz-range-thumb { width: 28px; height: 28px; border: 0; bo
 
 /* ---------- Medir ---------- */
 
-.cam { display: none; position: relative; aspect-ratio: 16 / 10; max-height: 46vh; width: 100%; overflow: hidden; background: #10241c; border: 1px solid var(--stage-line); border-radius: 5px; }
-.cam.show { display: block; }
+.cam { position: absolute; inset: 0; overflow: hidden; background: #10241c; visibility: hidden; pointer-events: none; }
+.cam.show { visibility: visible; pointer-events: auto; }
+.cam.parked { visibility: hidden; pointer-events: none; }
 .cam video, .cam canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
 .cam video { object-fit: cover; }
+.cam.contain video { object-fit: contain; }
 .cam.mirror video { transform: scaleX(-1); } /* la guía ya se calcula en espejo */
+.viewer { position: relative; min-height: 12rem; background: var(--stage); border: 1px solid var(--stage-line); border-radius: 5px; overflow: hidden; }
+.viewer > .cam, .viewer > .stage { position: absolute; inset: 0; aspect-ratio: auto; min-height: 0; max-height: none; border: 0; border-radius: 0; }
+.viewerSel { position: absolute; z-index: 3; left: 8px; right: 8px; top: 6px; display: flex; gap: 4px; }
+.viewerSel button { flex: 1; min-height: 44px; border-radius: 5px; background: rgba(16, 36, 28, 0.82); color: #f7f3ea; font-size: 0.75rem; font-weight: 600; }
+.viewerSel button[aria-pressed="true"] { background: #f7f3ea; color: #10241c; }
+.aimStatus { position: absolute; z-index: 3; left: 8px; right: 8px; bottom: 10px; margin: 0; padding: 6px 10px; background: rgba(16, 36, 28, 0.86); color: #f7f3ea; font-size: 0.8125rem; font-weight: 600; border-radius: 4px; }
+.aimStatus .mark { display: inline-block; width: 0.7rem; height: 0.7rem; margin-right: 6px; border: 1.5px dashed #d7c39a; border-radius: 50%; vertical-align: -1px; }
+.aimStatus[data-state="detectada"] .mark, .aimStatus[data-state="lista"] .mark { border-style: solid; }
+.aimStatus[data-state="lista"] .mark { background: #d7c39a; }
+#registerEst { position: absolute; z-index: 4; right: 8px; bottom: 48px; min-height: 44px; padding: 0 12px; }
+.hud { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 6px 10px; align-items: center; width: 100%; min-height: 4.75rem; padding: 6px 10px; text-align: left; background: var(--paper-2); border: 1px solid var(--line); border-top: 3px solid var(--green); border-radius: 5px; }
+.hudMain { min-width: 0; display: grid; gap: 4px; }
+.hudTotal { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
+.hud .hero-side { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px 8px; }
+.hud.warn { border-top-color: var(--flag); }
+.hud .hero-num b { font-size: 2.25rem; }
+.hudMetrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; font-variant-numeric: tabular-nums; }
+.hudMetrics span { display: block; color: var(--muted); font-size: 0.6875rem; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; }
+.hudMetrics b { font-size: 0.9375rem; }
+.hudMetrics i { color: var(--gold); font-style: normal; font-weight: 600; }
+.measureActs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.measureActs .btn { min-height: 44px; padding: 4px 6px; font-size: 0.8125rem; }
+#monitor { min-height: 100%; display: grid; grid-template-rows: minmax(12rem, 1fr) auto auto auto; gap: 6px; align-content: stretch; }
+@media (max-height: 600px) {
+  #monitor { gap: 4px; grid-template-rows: minmax(9rem, 1fr) auto auto auto; }
+  .viewer, .stage { min-height: 9rem; }
+  .hud { min-height: 4.25rem; padding: 4px 8px; }
+  .hud .hero-num b { font-size: 1.85rem; }
+  .chip { min-height: 44px; }
+  #clubs { min-height: 46px; }
+  .measureActs .btn { font-size: 0.75rem; min-height: 44px; }
+}
+#monitor .stack { display: contents; }
 .camtag, .camhint { position: absolute; color: #f7f3ea; background: rgba(16, 36, 28, 0.84); font-size: 0.75rem; font-weight: 600; }
 .camtag { top: 10px; left: 10px; display: flex; align-items: center; gap: 6px; padding: 5px 9px; border-radius: 3px; }
 .camtag i { width: 8px; height: 8px; border-radius: 50%; background: var(--stage-flag); }
@@ -461,9 +503,7 @@ input[type="range"]::-moz-range-thumb { width: 28px; height: 28px; border: 0; bo
 
 .stage {
   position: relative;
-  aspect-ratio: 4 / 3;
-  min-height: 250px;
-  max-height: max(250px, 52vh);
+  min-height: 12rem;
   width: 100%;
   overflow: hidden;
   background: var(--stage);
@@ -479,6 +519,7 @@ input[type="range"]::-moz-range-thumb { width: 28px; height: 28px; border: 0; bo
 .stagetag { display: flex; flex-wrap: wrap; gap: 0 6px; min-width: 0; padding: 4px 8px; background: rgba(16, 36, 28, 0.86); border: 1px solid rgba(215, 195, 154, 0.32); border-radius: 3px; font-size: 0.6875rem; font-weight: 600; line-height: 1.35; }
 .stagetag b { color: #d7c39a; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .stage .seg { flex: none; width: 186px; }
+#monitor #stageSeg { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .stage .seg::before { background: rgba(16, 36, 28, 0.88); border-color: rgba(215, 195, 154, 0.35); }
 .stage .seg span { font-size: 0.75rem; }
 .stageview {
@@ -730,19 +771,15 @@ td:last-child, th:last-child { padding-right: 14px; }
 /* ---------- iPad: columna de navegación y contenido en dos columnas ---------- */
 
 @media (min-width: 760px) {
-  body { display: grid; grid-template: "nav mast" auto "nav main" 1fr / auto minmax(0, 1fr); }
+  body { display: grid; grid-template: "nav mast" auto "nav main" minmax(0, 1fr) / auto minmax(0, 1fr); grid-template-areas: "nav mast" "nav main"; }
   .mast { grid-area: mast; padding-left: 24px; padding-right: calc(16px + var(--safe-r)); }
-  main { grid-area: main; padding: 20px calc(24px + var(--safe-r)) calc(36px + var(--safe-b)) 24px; }
+  main { grid-area: main; padding: 12px calc(16px + var(--safe-r)) 12px 16px; }
   .tabbar {
     grid-area: nav;
-    position: sticky;
-    top: 0;
-    right: auto;
-    bottom: auto;
+    position: relative;
     flex-direction: column;
     width: calc(92px + var(--safe-l));
-    height: 100vh;
-    height: 100dvh;
+    height: auto;
     padding: calc(10px + var(--safe-t)) 8px var(--safe-b) calc(8px + var(--safe-l));
     gap: 4px;
     overflow-y: auto;
@@ -754,7 +791,7 @@ td:last-child, th:last-child { padding-right: 14px; }
   .bigtitle { font-size: 2.125rem; }
   .screen { gap: 18px; }
   .rail { margin: 0; padding: 2px 0; }
-  .stage { aspect-ratio: 16 / 9; max-height: max(260px, 58vh); }
+  .stage { min-height: 12rem; }
   .chart { height: 310px; }
   .facts span { display: inline; }
   .facts span + span::before { content: " · "; }
@@ -775,8 +812,10 @@ td:last-child, th:last-child { padding-right: 14px; }
   .tabbar [aria-current] { background: rgba(215, 195, 154, 0.18); color: #fff; box-shadow: inset 3px 0 0 #d7c39a; }
   main { padding-inline: 32px; max-width: 1320px; width: 100%; }
   .mast { padding-left: 32px; }
-  .measure { grid-template-columns: minmax(0, 1.65fr) minmax(330px, 1fr); align-items: start; gap: 22px; }
+  .measure { grid-template-columns: minmax(0, 1.65fr) minmax(280px, 1fr); grid-template-rows: minmax(12rem, 1fr) auto auto; align-items: stretch; gap: 12px; }
   .measure > .vh { grid-column: 1 / -1; }
+  .measure > .viewer { grid-row: 1 / span 3; }
+  .sheet.side { inset: 0 0 0 auto; width: min(420px, 42vw); max-height: 100%; border-radius: 14px 0 0 14px; }
   .setupcols { grid-template-columns: minmax(0, 1fr); }
   .rail.wrap { flex-wrap: wrap; }
   .rail.wrap .chip { flex: 1 0 21%; }
@@ -785,10 +824,14 @@ td:last-child, th:last-child { padding-right: 14px; }
 /* Teléfono acostado: la altura es para el contenido. */
 @media (max-height: 500px) {
   .mast { position: static; }
-  .stage { min-height: 200px; max-height: max(200px, 78vh); }
-  .tabbar button { min-height: 50px; }
+  #monitor { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); grid-template-rows: auto auto auto; }
+  #monitor .viewer { grid-row: 1 / span 3; min-height: 10rem; }
+  .stage { min-height: 10rem; }
+  .tabbar button { min-height: 44px; }
   .split > .gamepanel { position: static; }
 }
+.sheet.half { max-height: 52%; }
+.sheet.half .sheet-body { padding-bottom: calc(16px + var(--safe-b)); }
 
 @media (hover: hover) {
   .btn:hover, .chip:hover { border-color: var(--gold-rule); }
@@ -860,8 +903,8 @@ td:last-child, th:last-child { padding-right: 14px; }
 
 <section id="monitor" class="screen measure">
   <h2 class="vh" data-t="tabMeasure">Medir</h2>
-  <div class="stack">
-    <div class="cam" id="camBox">
+  <div class="viewer" id="viewer">
+    <div class="cam" id="camBox" tabindex="0">
       <video id="vid" playsinline muted data-t-label="cameraPreview" aria-label="Vista de la cámara"></video>
       <canvas id="ov" aria-hidden="true"></canvas>
       <p class="camtag"><i aria-hidden="true"></i><span id="camLbl"></span></p>
@@ -879,58 +922,36 @@ td:last-child, th:last-child { padding-right: 14px; }
       <p class="stageprompt" id="stagePrompt" data-t="stagePrompt" aria-hidden="true">Haz un swing o registra un golpe de prueba</p>
       <button type="button" class="stageview" id="viewBtn"><svg class="i" aria-hidden="true"><use href="#i-view"/></svg><span class="vh" data-t="viewChange">Cambiar la vista del campo</span><span id="viewTag"></span></button>
     </div>
-    <article class="card readout" id="readout" aria-live="polite" data-t-label="readoutLabel" aria-label="Lectura del golpe">
-      <div class="readtop">
-        <div class="cardhead"><p class="eyebrow" data-t="carry">Carry</p><div class="badges" id="readBadges"></div></div>
-        <div class="hero">
-          <p class="hero-num"><b id="carryNum">—</b><span id="carryUnit">yd</span></p>
-          <div class="hero-side">
-            <p><span class="eyebrow" data-t="total">Total</span><b id="totalNum">—</b></p>
-            <div id="readExtra"></div>
-          </div>
-        </div>
-      </div>
-      <dl class="metrics" id="metrics"><div><dt data-t="club">Palo</dt><dd>—</dd></div><div><dt data-t="ball">Bola</dt><dd>—</dd></div><div><dt data-t="launch">Salida</dt><dd>—</dd></div><div><dt data-t="apex">Altura</dt><dd>—</dd></div><div><dt data-t="time">Tiempo</dt><dd>—</dd></div><div><dt data-t="offline">Desvío</dt><dd>—</dd></div></dl>
-      <div id="tempo"></div>
-      <div class="readnote">
-        <p class="status" id="banner" role="status" data-t="statusReady">Listo. Registra un golpe de prueba o enciende la cámara para medir.</p>
-        <p class="fine" id="quality" data-t="numbersEmpty">Los números aparecen con el primer golpe.</p>
-      </div>
-    </article>
+    <div class="viewerSel" id="viewerSel" role="group" data-t-label="viewerMode" aria-label="Qué se ve">
+      <button type="button" data-view="camera" hidden data-t="viewerCamera">Cámara</button>
+      <button type="button" data-view="field" aria-pressed="true" data-t="stageField">Campo</button>
+      <button type="button" data-view="profile" data-t="stageProfile">Perfil</button>
+      <button type="button" data-view="map" data-t="stageMap">Mapa</button>
+    </div>
+    <p class="aimStatus" id="aimStatus" aria-live="polite" data-state="buscando"><i class="mark" aria-hidden="true"></i><span id="aimStatusText" data-t="aimSearch">Pon la bola en la mira</span></p>
+    <button type="button" class="btn" id="registerEst" hidden data-t="registerEst">Registrar estimado</button>
   </div>
-  <div class="stack">
-    <div>
-      <div class="clubhead"><p class="eyebrow" data-t="activeClub">Palo activo</p><b id="clubLine"></b></div>
-      <div class="rail wrap" id="clubs" role="group" data-t-label="activeClub" aria-label="Palo activo"></div>
+  <button type="button" class="hud readout" id="readout" data-t-label="readoutLabel" aria-label="Lectura del golpe">
+    <p class="hero-num"><b id="carryNum">—</b><span id="carryUnit">yd</span></p>
+    <div class="hudMain">
+      <p class="hudTotal"><span class="eyebrow" data-t="total">Total</span> <b id="totalNum">—</b></p>
+      <div class="hudMetrics" id="hudMetrics"></div>
+      <div class="hero-side">
+        <div class="badges" id="readBadges"></div>
+        <div id="readExtra"></div>
+      </div>
     </div>
-    <div class="capture" role="group" data-t-label="captureGroup" aria-label="Fuente de video">
-      <button type="button" class="btn pri" id="camBtn"><svg class="i" aria-hidden="true"><use id="camBtnIcon" href="#i-camera"/></svg><span id="camBtnText" data-t="useCamera">Usar cámara</span></button>
-      <button type="button" class="btn" id="vidBtn"><svg class="i" aria-hidden="true"><use href="#i-film"/></svg><span data-t="importVideo">Subir video</span></button>
-      <input id="file" class="vh" type="file" accept="video/*" tabindex="-1" aria-hidden="true">
-    </div>
-    <div class="setupcols">
-      <details class="card fold">
-        <summary><svg class="i" aria-hidden="true"><use href="#i-sliders"/></svg><span><span class="eyebrow" data-t="setupTitle">Calibración y entorno</span><b id="setupLine"></b></span><svg class="i" aria-hidden="true"><use href="#i-chevron"/></svg></summary>
-        <div class="pad">
-          <div class="field"><p class="eyebrow" data-t="envTitle">Dónde pegas</p><div class="seg" id="envSeg"></div><p class="fine" id="envNote"></p></div>
-          <div class="field"><p class="eyebrow" data-t="modeTitle">Modo de lectura</p><div class="seg" id="modeSeg"></div></div>
-          <div class="field"><p class="eyebrow" data-t="lensTitle">Cámara</p><div class="seg" id="lensSeg"></div></div>
-          <div class="field"><p class="eyebrow" data-t="viewTitle">Vista del campo</p><div class="seg" id="viewSeg"></div><p class="fine" data-t="viewNote">Pantalla y Cámara usan la imagen de la cámara o del video dentro del campo 3D.</p></div>
-          <label class="slider"><span data-t="distTitle">Distancia cámara–bola</span><output id="distOut" for="dist"></output><input id="dist" type="range" min="0.5" max="6" step="0.1"></label>
-          <label class="slider"><span data-t="sensTitle">Sensibilidad del movimiento</span><output id="sensOut" for="sens"></output><input id="sens" type="range" min="10" max="60" step="1"></label>
-        </div>
-      </details>
-      <details class="card fold rule-gold" open>
-        <summary><svg class="i" aria-hidden="true"><use href="#i-ball"/></svg><span><span class="eyebrow" data-t="trialTitle">Golpe de prueba</span><b id="trialLine"></b></span><span class="badge gold" data-t="simulation">Simulación</span><svg class="i" aria-hidden="true"><use href="#i-chevron"/></svg></summary>
-        <div class="pad">
-          <p class="fine" data-t="trialNote">No usa la cámara. Sirve para ver el vuelo y los juegos con números que tú eliges. La velocidad de la bola sale del factor del palo.</p>
-          <label class="slider"><span data-t="trialSpeed">Velocidad del palo</span><output id="mClubOut" for="mClub"></output><input id="mClub" type="range" min="20" max="130" step="1"></label>
-          <label class="slider"><span data-t="trialLaunch">Ángulo de salida</span><output id="mLaunchOut" for="mLaunch"></output><input id="mLaunch" type="range" min="2" max="50" step="1"></label>
-          <label class="slider"><span data-t="trialDir">Dirección inicial</span><output id="mDirOut" for="mDir"></output><input id="mDir" type="range" min="-15" max="15" step="1"></label>
-          <button type="button" class="btn pri" id="manualHit"><svg class="i" aria-hidden="true"><use href="#i-ball"/></svg><span data-t="trialHit">Registrar golpe de prueba</span></button>
-        </div>
-      </details>
-    </div>
+  </button>
+  <div>
+    <div class="clubhead"><p class="eyebrow" data-t="activeClub">Palo activo</p><b id="clubLine"></b></div>
+    <div class="rail wrap" id="clubs" role="group" data-t-label="activeClub" aria-label="Palo activo"></div>
+  </div>
+  <div class="measureActs" role="group" data-t-label="captureGroup" aria-label="Fuente de video">
+    <button type="button" class="btn pri" id="camBtn"><svg class="i" aria-hidden="true"><use id="camBtnIcon" href="#i-camera"/></svg><span id="camBtnText" data-t="useCamera">Usar cámara</span></button>
+    <button type="button" class="btn" id="vidBtn"><svg class="i" aria-hidden="true"><use href="#i-film"/></svg><span data-t="importVideo">Subir video</span></button>
+    <button type="button" class="btn" id="trialBtn" data-t="trialTitle">Golpe de prueba</button>
+    <button type="button" class="btn" id="calibBtn" data-t="setupTitle">Calibración y entorno</button>
+    <input id="file" class="vh" type="file" accept="video/*" tabindex="-1" aria-hidden="true">
   </div>
 </section>
 <!-- En inglés, la primera pantalla se traduce aquí mismo para no esperar a los módulos. Son textos de js/i18n.js; las pruebas los comparan. -->
@@ -981,7 +1002,14 @@ td:last-child, th:last-child { padding-right: 14px; }
     trialSpeed: "Club speed",
     trialLaunch: "Launch angle",
     trialDir: "Start direction",
-    trialHit: "Hit Test Shot"
+    trialHit: "Hit Test Shot",
+    viewerMode: "Viewer",
+    viewerCamera: "Camera",
+    stageField: "Fairway",
+    stageProfile: "Profile",
+    stageMap: "Map",
+    aimSearch: "Place the ball in the target",
+    registerEst: "Record estimate"
   };
   document.querySelectorAll('[data-t], [data-t-label]').forEach(function (el) {
     var text = en[el.getAttribute('data-t')], label = en[el.getAttribute('data-t-label')];
@@ -1066,6 +1094,44 @@ td:last-child, th:last-child { padding-right: 14px; }
 </section>
 </main>
 
+<dialog class="sheet" id="detalle" aria-labelledby="detalleTitulo">
+  <div class="sheet-head"><h2 id="detalleTitulo" data-t="shotDetail">Detalle del golpe</h2><button type="button" class="link" data-close data-t="close">Listo</button></div>
+  <div class="sheet-body">
+    <dl class="metrics" id="metrics"><div><dt data-t="club">Palo</dt><dd>—</dd></div><div><dt data-t="ball">Bola</dt><dd>—</dd></div><div><dt data-t="launch">Salida</dt><dd>—</dd></div><div><dt data-t="apex">Altura</dt><dd>—</dd></div><div><dt data-t="time">Tiempo</dt><dd>—</dd></div><div><dt data-t="offline">Desvío</dt><dd>—</dd></div></dl>
+    <div id="tempo"></div>
+    <div class="readnote">
+      <p class="status" id="banner" role="status" data-t="statusReady">Listo. Registra un golpe de prueba o enciende la cámara para medir.</p>
+      <p class="fine" id="quality" data-t="numbersEmpty">Los números aparecen con el primer golpe.</p>
+    </div>
+  </div>
+</dialog>
+
+<dialog class="sheet" id="prueba" aria-labelledby="pruebaTitulo">
+  <div class="sheet-head"><h2 id="pruebaTitulo" data-t="trialTitle">Golpe de prueba</h2><button type="button" class="link" data-close data-t="close">Listo</button></div>
+  <div class="sheet-body">
+    <p class="fine" data-t="trialNote">No usa la cámara. Sirve para ver el vuelo y los juegos con números que tú eliges. La velocidad de la bola sale del factor del palo.</p>
+    <p class="fine" id="trialLine"></p>
+    <label class="slider"><span data-t="trialSpeed">Velocidad del palo</span><output id="mClubOut" for="mClub"></output><input id="mClub" type="range" min="20" max="130" step="1"></label>
+    <label class="slider"><span data-t="trialLaunch">Ángulo de salida</span><output id="mLaunchOut" for="mLaunch"></output><input id="mLaunch" type="range" min="2" max="50" step="1"></label>
+    <label class="slider"><span data-t="trialDir">Dirección inicial</span><output id="mDirOut" for="mDir"></output><input id="mDir" type="range" min="-15" max="15" step="1"></label>
+    <button type="button" class="btn pri" id="manualHit"><svg class="i" aria-hidden="true"><use href="#i-ball"/></svg><span data-t="trialHit">Registrar golpe de prueba</span></button>
+  </div>
+</dialog>
+
+<dialog class="sheet half" id="calibrar" aria-labelledby="calibrarTitulo">
+  <div class="sheet-head"><h2 id="calibrarTitulo" data-t="setupTitle">Calibración y entorno</h2><button type="button" class="link" data-close data-t="close">Listo</button></div>
+  <div class="sheet-body">
+    <p class="fine" id="setupLine"></p>
+    <div class="field"><p class="eyebrow" data-t="envTitle">Dónde pegas</p><div class="seg" id="envSeg"></div><p class="fine" id="envNote"></p></div>
+    <div class="field"><p class="eyebrow" data-t="modeTitle">Modo de lectura</p><div class="seg" id="modeSeg"></div></div>
+    <div class="field"><p class="eyebrow" data-t="lensTitle">Cámara</p><div class="seg" id="lensSeg"></div></div>
+    <div class="field"><p class="eyebrow" data-t="viewTitle">Vista del campo</p><div class="seg" id="viewSeg"></div><p class="fine" data-t="viewNote">Pantalla y Cámara usan la imagen de la cámara o del video dentro del campo 3D.</p></div>
+    <label class="slider"><span data-t="distTitle">Distancia cámara–bola</span><output id="distOut" for="dist"></output><input id="dist" type="range" min="0.5" max="6" step="0.1"></label>
+    <label class="slider"><span data-t="sensTitle">Sensibilidad del movimiento</span><output id="sensOut" for="sens"></output><input id="sens" type="range" min="10" max="60" step="1"></label>
+    <button type="button" class="btn" id="centerAim" data-t="centerAim">Centrar mira</button>
+  </div>
+</dialog>
+
 <dialog class="sheet" id="ajustes" aria-labelledby="ajustesTitulo">
   <div class="sheet-head"><h2 id="ajustesTitulo" data-t="settingsTitle">Ajustes</h2><button type="button" class="link" data-close data-t="close">Listo</button></div>
   <div class="sheet-body">
@@ -1102,11 +1168,11 @@ td:last-child, th:last-child { padding-right: 14px; }
     <ol class="card guide">
       <li><svg class="i" aria-hidden="true"><use href="#i-phone"/></svg><h3 data-t="help1Title">De lado, con trípode o apoyo</h3><p data-t="help1">Es la posición que mejor lee el ángulo y las velocidades. Anota la distancia real en «Distancia cámara–bola». Si la cámara está más lejos de lo que dice ese número, la velocidad sale baja.</p></li>
       <li><svg class="i" aria-hidden="true"><use href="#i-flip"/></svg><h3 data-t="help2Title">Cámara frontal</h3><p data-t="help2">Sirve para verte: ritmo y velocidad del swing. En casa, y en modo sin bola, suele alcanzar.</p></li>
-      <li><svg class="i" aria-hidden="true"><use href="#i-ball"/></svg><h3 data-t="help3Title">Con bola o sin bola</h3><p data-t="help3">Con bola se sigue el punto blanco justo después del impacto. Sin bola, o si no se ve, la velocidad de la bola y el ángulo salen del palo elegido y llevan la marca «est.».</p></li>
+      <li><svg class="i" aria-hidden="true"><use href="#i-ball"/></svg><h3 data-t="help3Title">Con bola o sin bola</h3><p data-t="help3">Con bola, el golpe solo se registra si la bola estaba quieta en la mira y salió de ahí. Lo medido y lo estimado no se mezclan: si la bola no se ve, lleva «est.». Un swing sin bola no se anota solo: puedes pulsar «Registrar estimado».</p></li>
       <li><svg class="i" aria-hidden="true"><use href="#i-net"/></svg><h3 data-t="help4Title">Hacia una red</h3><p data-t="help4">Elige «Red». Deja la bola y al menos un metro de vuelo a la vista, antes de la malla. Solo se leen esos primeros instantes; el resto del vuelo se calcula. El dibujo puede ser cualquiera de Campos.</p></li>
       <li><svg class="i" aria-hidden="true"><use href="#i-house"/></svg><h3 data-t="help5Title">Interior, sin bola</h3><p data-t="help5">No hay bola que seguir: se usa la velocidad del palo. El campo «Simulador interior» es solo el dibujo nocturno.</p></li>
       <li><svg class="i" aria-hidden="true"><use href="#i-film"/></svg><h3 data-t="help6Title">Video en cámara lenta</h3><p data-t="help6">Un video a 120 o 240 cuadros por segundo se lee mejor que la cámara en vivo, que suele ir a 30 o 60. Cárgalo con «Subir video». En el celular, el selector también permite grabar.</p></li>
-      <li><svg class="i" aria-hidden="true"><use href="#i-ruler"/></svg><h3 data-t="help7Title">Qué tan fino es</h3><p data-t="help7">No es un radar. Es una estimación de práctica. El carry, el total, la altura y el tiempo salen de una simulación con arrastre y efecto. El desvío lateral no se mide con la cámara de lado: solo entra si lo pones en el golpe de prueba.</p></li>
+      <li><svg class="i" aria-hidden="true"><use href="#i-ruler"/></svg><h3 data-t="help7Title">Qué tan fino es</h3><p data-t="help7">No es un radar. A 2 m y 30 fps un driver suele salir demasiado rápido para medir la bola: entonces la velocidad queda estimada. Para ampliar el rango: 60 fps, alejar el teléfono o mover la mira al lado contrario del vuelo. El carry sale de una simulación. El desvío lateral no se mide de lado.</p></li>
       <li><svg class="i" aria-hidden="true"><use href="#i-shield"/></svg><h3 data-t="help8Title">Lecturas dudosas</h3><p data-t="help8">Si un movimiento no da una velocidad de palo entre 15 y 150 mph, la lectura se descarta con un aviso en lugar de inventar números.</p></li>
     </ol>
     <h3 class="part" data-t="defsTitle">Qué significa cada número</h3>
@@ -1138,46 +1204,52 @@ td:last-child, th:last-child { padding-right: 14px; }
 {
   "imports": {
     "three": "https://cdn.jsdelivr.net/npm/three@0.171.0/build/three.module.min.js",
-    "./js/analytics.js": "./js/analytics.js?v=4-4038bd154e17",
-    "./js/camera.js": "./js/camera.js?v=4-4038bd154e17",
-    "./js/catalog.js": "./js/catalog.js?v=4-4038bd154e17",
-    "./js/charts.js": "./js/charts.js?v=4-4038bd154e17",
-    "./js/controls.js": "./js/controls.js?v=4-4038bd154e17",
-    "./js/field2d.js": "./js/field2d.js?v=4-4038bd154e17",
-    "./js/flight.js": "./js/flight.js?v=4-4038bd154e17",
-    "./js/flightview.js": "./js/flightview.js?v=4-4038bd154e17",
-    "./js/games.js": "./js/games.js?v=4-4038bd154e17",
-    "./js/i18n.js": "./js/i18n.js?v=4-4038bd154e17",
-    "./js/markup.js": "./js/markup.js?v=4-4038bd154e17",
-    "./js/session.js": "./js/session.js?v=4-4038bd154e17",
-    "./js/sheet.js": "./js/sheet.js?v=4-4038bd154e17",
-    "./js/storage.js": "./js/storage.js?v=4-4038bd154e17",
-    "./js/swing.js": "./js/swing.js?v=4-4038bd154e17",
-    "./js/theme.js": "./js/theme.js?v=4-4038bd154e17",
-    "./js/units.js": "./js/units.js?v=4-4038bd154e17"
+    "./js/analytics.js": "./js/analytics.js?v=4-abc51a9b2067",
+    "./js/camera.js": "./js/camera.js?v=4-abc51a9b2067",
+    "./js/catalog.js": "./js/catalog.js?v=4-abc51a9b2067",
+    "./js/charts.js": "./js/charts.js?v=4-abc51a9b2067",
+    "./js/controls.js": "./js/controls.js?v=4-abc51a9b2067",
+    "./js/detector.js": "./js/detector.js?v=4-abc51a9b2067",
+    "./js/field2d.js": "./js/field2d.js?v=4-abc51a9b2067",
+    "./js/flight.js": "./js/flight.js?v=4-abc51a9b2067",
+    "./js/geometry.js": "./js/geometry.js?v=4-abc51a9b2067",
+    "./js/flightview.js": "./js/flightview.js?v=4-abc51a9b2067",
+    "./js/games.js": "./js/games.js?v=4-abc51a9b2067",
+    "./js/i18n.js": "./js/i18n.js?v=4-abc51a9b2067",
+    "./js/markup.js": "./js/markup.js?v=4-abc51a9b2067",
+    "./js/session.js": "./js/session.js?v=4-abc51a9b2067",
+    "./js/sheet.js": "./js/sheet.js?v=4-abc51a9b2067",
+    "./js/storage.js": "./js/storage.js?v=4-abc51a9b2067",
+    "./js/swing.js": "./js/swing.js?v=4-abc51a9b2067",
+    "./js/theme.js": "./js/theme.js?v=4-abc51a9b2067",
+    "./js/units.js": "./js/units.js?v=4-abc51a9b2067",
+    "./js/vision.js": "./js/vision.js?v=4-abc51a9b2067"
   }
 }
 </script>
 <!-- Todos los módulos a la vez; si no, el navegador los descubre en cascada. Van después del importmap. -->
-<link rel="modulepreload" href="js/analytics.js?v=4-4038bd154e17">
-<link rel="modulepreload" href="js/camera.js?v=4-4038bd154e17">
-<link rel="modulepreload" href="js/catalog.js?v=4-4038bd154e17">
-<link rel="modulepreload" href="js/charts.js?v=4-4038bd154e17">
-<link rel="modulepreload" href="js/controls.js?v=4-4038bd154e17">
-<link rel="modulepreload" href="js/field2d.js?v=4-4038bd154e17">
-<link rel="modulepreload" href="js/flight.js?v=4-4038bd154e17">
-<link rel="modulepreload" href="js/flightview.js?v=4-4038bd154e17">
-<link rel="modulepreload" href="js/games.js?v=4-4038bd154e17">
-<link rel="modulepreload" href="js/i18n.js?v=4-4038bd154e17">
-<link rel="modulepreload" href="js/markup.js?v=4-4038bd154e17">
-<link rel="modulepreload" href="js/session.js?v=4-4038bd154e17">
-<link rel="modulepreload" href="js/sheet.js?v=4-4038bd154e17">
-<link rel="modulepreload" href="js/storage.js?v=4-4038bd154e17">
-<link rel="modulepreload" href="js/swing.js?v=4-4038bd154e17">
-<link rel="modulepreload" href="js/theme.js?v=4-4038bd154e17">
-<link rel="modulepreload" href="js/units.js?v=4-4038bd154e17">
-<script type="module" src="js/app.js?v=4-4038bd154e17"></script>
+<link rel="modulepreload" href="js/analytics.js?v=4-abc51a9b2067">
+<link rel="modulepreload" href="js/camera.js?v=4-abc51a9b2067">
+<link rel="modulepreload" href="js/catalog.js?v=4-abc51a9b2067">
+<link rel="modulepreload" href="js/charts.js?v=4-abc51a9b2067">
+<link rel="modulepreload" href="js/controls.js?v=4-abc51a9b2067">
+<link rel="modulepreload" href="js/detector.js?v=4-abc51a9b2067">
+<link rel="modulepreload" href="js/field2d.js?v=4-abc51a9b2067">
+<link rel="modulepreload" href="js/flight.js?v=4-abc51a9b2067">
+<link rel="modulepreload" href="js/geometry.js?v=4-abc51a9b2067">
+<link rel="modulepreload" href="js/flightview.js?v=4-abc51a9b2067">
+<link rel="modulepreload" href="js/games.js?v=4-abc51a9b2067">
+<link rel="modulepreload" href="js/i18n.js?v=4-abc51a9b2067">
+<link rel="modulepreload" href="js/markup.js?v=4-abc51a9b2067">
+<link rel="modulepreload" href="js/session.js?v=4-abc51a9b2067">
+<link rel="modulepreload" href="js/sheet.js?v=4-abc51a9b2067">
+<link rel="modulepreload" href="js/storage.js?v=4-abc51a9b2067">
+<link rel="modulepreload" href="js/swing.js?v=4-abc51a9b2067">
+<link rel="modulepreload" href="js/theme.js?v=4-abc51a9b2067">
+<link rel="modulepreload" href="js/units.js?v=4-abc51a9b2067">
+<link rel="modulepreload" href="js/vision.js?v=4-abc51a9b2067">
+<script type="module" src="js/app.js?v=4-abc51a9b2067"></script>
 <!-- El campo 3D (three.js) se pide cuando la app ya funciona. Mientras llega se usa el dibujo plano. -->
-<script type="module">import("./scene.js?v=4-4038bd154e17").catch((err) => console.warn('Campo 3D no disponible', err));</script>
+<script type="module">import("./scene.js?v=4-abc51a9b2067").catch((err) => console.warn('Campo 3D no disponible', err));</script>
 </body>
 </html>

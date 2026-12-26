@@ -23,7 +23,15 @@ export function createStore(getArea) {
       return allowed.includes(v) ? v : d;
     },
     getUnit: () => normUnit(read('unit')),
-    setUnit: (v) => write('unit', normUnit(v))
+    setUnit: (v) => write('unit', normUnit(v)),
+    getAim() {
+      const raw = store.get('aim', null);
+      if (!raw || typeof raw !== 'object') return { x: 0.5, y: 0.78 };
+      const x = +raw.x, y = +raw.y;
+      if (!Number.isFinite(x) || !Number.isFinite(y)) return { x: 0.5, y: 0.78 };
+      return { x: Math.min(0.92, Math.max(0.08, x)), y: Math.min(0.92, Math.max(0.08, y)) };
+    },
+    setAim(v) { store.set('aim', { x: v.x, y: v.y }); }
   };
   return store;
 }

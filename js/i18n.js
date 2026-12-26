@@ -155,6 +155,27 @@ export const TEXTS = {
     'Lectura descartada: no se ve una velocidad de palo creíble. Ajusta la distancia de la cámara o la sensibilidad.',
     'Reading discarded: club speed is not credible. Adjust camera distance or sensitivity.'
   ],
+  aimSearch: ['Pon la bola en la mira', 'Place the ball in the target'],
+  aimFound: ['Bola detectada · no la muevas', 'Ball detected · keep it still'],
+  aimReady: ['Lista · puedes pegar', 'Ready · take your shot'],
+  shotMeasured: ['Golpe registrado · bola medida', 'Shot recorded · ball measured'],
+  shotAngle: ['Golpe registrado · velocidad de bola estimada', 'Shot recorded · ball speed estimated'],
+  shotNoPath: ['Golpe registrado · la bola salió muy rápido para medirla', 'Shot recorded · ball left too fast to measure'],
+  noBall: ['Vi un swing, pero no una bola en la mira', 'I saw a swing, but no ball in the target'],
+  practice: ['Swing de práctica · la bola sigue ahí', 'Practice swing · the ball is still there'],
+  ballRemoved: ['La bola se retiró sin un golpe', 'Ball removed without a shot'],
+  clubBad: ['No se registró: velocidad de palo no creíble. Revisa la distancia', 'Not recorded: club speed not credible. Check the distance'],
+  ballSmall: ['La bola se ve muy pequeña. Acerca el teléfono', 'The ball looks too small. Move the phone closer'],
+  lowLight: ['Poca luz: la bola casi no se distingue', 'Low light: the ball is hard to see'],
+  lowFps: [(fps) => 'Cámara a ' + fps + ' fps: quizá no se mida la velocidad de bola', (fps) => 'Camera at ' + fps + ' fps: ball speed may not be measured'],
+  phoneMoved: ['El teléfono se movió. Buscando la bola', 'The phone moved. Looking for the ball'],
+  checkDist: ['El tamaño de la bola no cuadra con la distancia. Revísala', 'The ball size does not match the distance. Check it'],
+  tapBall: ['Toca la bola', 'Tap the ball'],
+  registerEst: ['Registrar estimado', 'Record estimate'],
+  centerAim: ['Centrar mira', 'Center target'],
+  shotDetail: ['Detalle del golpe', 'Shot detail'],
+  viewerMode: ['Qué se ve', 'Viewer'],
+  viewerCamera: ['Cámara', 'Camera'],
 
   // Calibración
   setupTitle: ['Calibración y entorno', 'Calibration & setup'],
@@ -348,8 +369,8 @@ export const TEXTS = {
   help2: ['Sirve para verte: ritmo y velocidad del swing. En casa, y en modo sin bola, suele alcanzar.', 'Good for watching yourself: tempo and swing speed. At home, in club-only mode, it is usually enough.'],
   help3Title: ['Con bola o sin bola', 'With ball or club only'],
   help3: [
-    'Con bola se sigue el punto blanco justo después del impacto. Sin bola, o si no se ve, la velocidad de la bola y el ángulo salen del palo elegido y llevan la marca «est.».',
-    'With a ball, the white dot is followed right after impact. Without one, or if it cannot be seen, ball speed and launch derive from the selected club and are marked “est.”.'
+    'Con bola, el golpe solo se registra si la bola estaba quieta en la mira y salió de ahí. Lo medido y lo estimado no se mezclan: si la bola no se ve, lleva «est.». Un swing sin bola no se anota solo: puedes pulsar «Registrar estimado».',
+    'With a ball, a shot is logged only if the ball was still in the target and left it. Measured and estimated values stay separate: if the ball is not seen, it is marked “est.”. A swing with no ball is not logged by itself: you can tap “Record estimate”.'
   ],
   help4Title: ['Hacia una red', 'Into a net'],
   help4: [
@@ -365,8 +386,8 @@ export const TEXTS = {
   ],
   help7Title: ['Qué tan fino es', 'How accurate it is'],
   help7: [
-    'No es un radar. Es una estimación de práctica. El carry, el total, la altura y el tiempo salen de una simulación con arrastre y efecto. El desvío lateral no se mide con la cámara de lado: solo entra si lo pones en el golpe de prueba.',
-    'It is not a radar. It is a practice estimate. Carry, total, apex, and time come from a simulation with drag and spin. Offline deviation cannot be measured from the side: it only appears if you set it in the test shot.'
+    'No es un radar. A 2 m y 30 fps un driver suele salir demasiado rápido para medir la bola: entonces la velocidad queda estimada. Para ampliar el rango: 60 fps, alejar el teléfono o mover la mira al lado contrario del vuelo. El carry sale de una simulación. El desvío lateral no se mide de lado.',
+    'It is not a radar. At 2 m and 30 fps a driver is often too fast to measure the ball, so ball speed stays estimated. To widen the range: 60 fps, move the phone farther, or shift the target opposite the flight. Carry comes from a simulation. Offline is not measured from the side.'
   ],
   help8Title: ['Lecturas dudosas', 'Doubtful readings'],
   help8: [
