@@ -40,6 +40,7 @@ Todo queda en el `localStorage` del navegador; nada se envía a un servidor.
 | `gm_course`, `gm_game`, `gm_ladder`, `gm_club`, `gm_mode`, `gm_env`, `gm_view`, `gm_players`, `gm_turn`, `gm_hist`, `gm_dist`, `gm_sens`, `gm_mClub`, `gm_mLaunch`, `gm_mDir` | Las de siempre, en JSON y con el mismo formato |
 | `gm_theme`, `gm_lang` | Nuevas: `"system"`, `"light"` o `"dark"`; `"system"`, `"es"` o `"en"` |
 | `gm_stage`, `gm_facing`, `gm_sound` | Nuevas: dibujo elegido, cámara elegida y sonido |
+| `gm_aim` | Nueva: posición relativa de la mira `{x,y}` |
 
 Las claves nuevas aparecen solo cuando se cambia su ajuste. El historial guarda los palos con su nombre en español y se traducen al mostrarlos.
 
@@ -67,7 +68,8 @@ Después de cambiar cualquier archivo de la app:
 
 ```sh
 node tools/version.mjs   # sella la versión en index.html y sw.js
-node --test              # pruebas (Node 24)
+node --test test/*.test.mjs   # pruebas; no uses el glob por defecto si hay helpers en test/helpers
+node tools/check-ui.mjs       # layout, cámara falsa, datos y service worker
 ```
 
 Sin el sellado, quien ya tiene la app instalada seguiría viendo los archivos anteriores; las pruebas fallan si se olvida.
