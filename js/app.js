@@ -357,7 +357,13 @@ function nextTurn() {
   if (state.game === 'pin' || state.game === 'target') newTarget();
   renderAll();
 }
+let pendingEst = null;
+function clearEstimate() {
+  pendingEst = null;
+  if (ui.registerEst) ui.registerEst.hidden = true;
+}
 function registerShot(m) {
+  clearEstimate();
   land(); // si la bola anterior sigue en el aire, su turno termina antes de anotar este golpe
   const c = club();
   const hit = resolveShot(m, c);
@@ -444,7 +450,6 @@ const announceLatest = () => {
 /* ---------- Cámara ---------- */
 
 const trackBall = () => state.mode === 'ball' && state.env !== 'indoor';
-let pendingEst = null;
 function setAimStatus(key, extra) {
   const raw = t[key];
   const text = typeof raw === 'function' ? raw(extra && extra.fps) : (raw || t.aimSearch);
@@ -479,6 +484,7 @@ const camera = createCamera({
   onChange: () => {
     renderCapture();
     const live = camera.active();
+    if (!live) clearEstimate();
     ui.viewerSel.querySelector('[data-view="camera"]').hidden = !live;
     showViewer(live && !viewerPick ? 'camera' : state.stage);
   }
@@ -557,6 +563,7 @@ ui.viewBtn.onclick = () => setView(VIEWS[(VIEWS.indexOf(state.view) + 1) % VIEWS
 ui.camBtn.onclick = () => {
   if (!camera.active()) { camera.start(state.facing); return; }
   camera.stop();
+  clearEstimate();
   say('camStopped');
 };
 ui.camFlip.onclick = () => useFacing(state.facing === 'user' ? 'environment' : 'user');

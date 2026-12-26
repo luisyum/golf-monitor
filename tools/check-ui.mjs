@@ -37,32 +37,36 @@ function serve(dir, port) {
   return new Promise((resolve) => server.listen(port, '127.0.0.1', () => resolve(server)));
 }
 
-function y4m(path, { w = 320, h = 240, fps = 30, frames, paint }) {
-  const parts = [Buffer.from(`YUV4MPEG2 W${w} H${h} F${fps}:1 Ip A1:1 C420\n`)];
-  for (let i = 0; i < frames; i++) {
-    const y = Buffer.alloc(w * h, 48);
-    const u = Buffer.alloc((w * h) / 4, 128);
-    const v = Buffer.alloc((w * h) / 4, 128);
-    paint(y, w, h, i, fps);
-    parts.push(Buffer.from('FRAME\n'), y, u, v);
-  }
-  writeFileSync(path, Buffer.concat(parts));
-}
-
-function disk(y, w, h, cx, cy, r, val) {
-  for (let yy = Math.max(0, cy - r - 1); yy <= Math.min(h - 1, cy + r + 1); yy++) {
-    for (let xx = Math.max(0, cx - r - 1); xx <= Math.min(w - 1, cx + r + 1); xx++) {
-      if ((xx - cx) ** 2 + (yy - cy) ** 2 <= r * r) y[yy * w + xx] = val;
-    }
-  }
-}
-
 function ff(out, filter, fps, seconds) {
   execFileSync('ffmpeg', ['-y', '-f', 'lavfi', '-i', `color=c=0x1c281c:s=320x240:r=${fps}:d=${seconds}`, '-vf', filter, '-pix_fmt', 'yuv420p', '-f', 'yuv4mpegpipe', out], { stdio: 'ignore' });
 }
 ff('/tmp/gm-ui/still-30.y4m', 'drawbox=x=157:y=184:w=7:h=7:color=white:t=fill', 30, 2.2);
 ff('/tmp/gm-ui/still-60.y4m', 'drawbox=x=157:y=184:w=7:h=7:color=white:t=fill', 60, 2.2);
-ff('/tmp/gm-ui/leave-60.y4m', "drawbox=x=157:y=184:w=7:h=7:color=white:t=fill:enable='lt(t,8.2)',drawbox=x=40+80*(t-7.3):y=120+40*(t-7.3):w=70:h=18:color=0xeeeeee:t=fill:enable='between(t,7.3,8.3)',drawbox=x=157+90*(t-8.2):y=184-36*(t-8.2):w=7:h=7:color=white:t=fill:enable='gte(t,8.2)'", 60, 9.2);
+{
+  const w = 320, h = 240, fps = 60, frames = fps * 5;
+  const raw = Buffer.alloc(w * h * frames, 48);
+  for (let i = 0; i < frames; i++) {
+    const y = raw.subarray(i * w * h, (i + 1) * w * h);
+    const t = i / fps;
+    const rect = (x, yy, ww, hh, val) => {
+      const x0 = Math.max(0, Math.round(x)), y0 = Math.max(0, Math.round(yy));
+      const x1 = Math.min(w, Math.round(x + ww)), y1 = Math.min(h, Math.round(yy + hh));
+      for (let py = y0; py < y1; py++) for (let px = x0; px < x1; px++) y[py * w + px] = val;
+    };
+    if (t < 3.15) rect(157, 184, 7, 7, 235);
+    if (t >= 2.55 && t <= 3.2) {
+      const u = (t - 2.55) / 0.65;
+      const back = u < 0.55;
+      const phase = back ? u / 0.55 : (u - 0.55) / 0.45;
+      const cx = back ? 150 - phase * 70 : 80 + phase * 150;
+      const cy = back ? 170 - phase * 55 : 115 + phase * 70;
+      rect(cx, cy, 46, 12, 220);
+    }
+    if (t >= 3.15) rect(157 + 210 * (t - 3.15), 184 - 80 * (t - 3.15), 7, 7, 235);
+  }
+  writeFileSync('/tmp/gm-ui/leave-60.gray', raw);
+  execFileSync('ffmpeg', ['-y', '-f', 'rawvideo', '-pix_fmt', 'gray', '-s', '320x240', '-r', '60', '-i', '/tmp/gm-ui/leave-60.gray', '-pix_fmt', 'yuv420p', '-f', 'yuv4mpegpipe', '/tmp/gm-ui/leave-60.y4m'], { stdio: 'ignore' });
+}
 ff('/tmp/gm-ui/pattern-30.y4m', 'drawbox=x=20:y=20:w=80:h=18:color=white:t=fill,drawbox=x=40+20*t:y=70:w=28:h=28:color=gray:t=fill', 30, 2);
 ff('/tmp/gm-ui/pattern-60.y4m', 'drawbox=x=20:y=20:w=80:h=18:color=white:t=fill,drawbox=x=40+20*t:y=70:w=28:h=28:color=gray:t=fill', 60, 2);
 

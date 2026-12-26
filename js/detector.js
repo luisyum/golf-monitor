@@ -15,7 +15,8 @@ export const COVER_REMOVE_S = 0.2;
 export const PHONE_MOVE = 0.5;
 export const TRACK_S = 0.25;
 export const TRACK_NET_S = 0.1;
-export const BUFFER = 8;
+export const BUFFER_S = 0.45;
+export const BUFFER_MAX = 128;
 export const REJECT_HOLD_S = 4;
 export const COOLDOWN_S = 1.2;
 export const SIZE_WARN = 0.35;
@@ -102,7 +103,8 @@ export function createDetector(config = {}) {
 
   function pushFine(frame) {
     fine.push({ t: frame.t, gray: copy(frame.gray) });
-    if (fine.length > BUFFER) fine.shift();
+    while (fine.length > 2 && frame.t - fine[0].t > BUFFER_S) fine.shift();
+    if (fine.length > BUFFER_MAX) fine.shift();
   }
 
   function aimPx() {
@@ -163,7 +165,8 @@ export function createDetector(config = {}) {
     const launch = tracked.launch;
     if (ballMph && (!clubMph || !credibleClub(clubMph))) clubMph = clubFromBall(ballMph, cfg.smash);
     if (!credibleClub(clubMph)) {
-      clubMph = ballMph ? clubFromBall(ballMph, cfg.smash) : 70;
+      if (ballMph) clubMph = clubFromBall(ballMph, cfg.smash);
+      else return reject(now, 'club', tempo);
     }
     state = 'registrado';
     status = ballMph != null ? 'shotMeasured' : (launch != null ? 'shotAngle' : 'shotNoPath');
@@ -262,17 +265,6 @@ export function createDetector(config = {}) {
       lastGray = gray;
       if (!swing) return { state: 'sinbola', status: 'hintClub', event: null, overlay, fps: fpsEma };
       if (!swing.ok) {
-        if (credibleClub(swing.clubMph) === false && swing.reason === 'club') {
-          // En modo sin bola un pico claro igual cuenta: la velocidad del palo se presenta como estimación.
-          const clubMph = swing.clubMph > 8 && swing.clubMph < 180 ? Math.min(149, Math.max(16, swing.clubMph * 3.2)) : 72;
-          cooldownUntil = t + 2.2;
-          motionFrames = [];
-          return {
-            state: 'registrado', status: 'shotMeasured',
-            event: { type: 'shot', ok: true, clubMph, ballMph: null, launch: null, tempo: swing.tempo, ballEst: true, launchEst: true },
-            overlay, fps: fpsEma
-          };
-        }
         return { state, status, event: reject(t, 'club', swing.tempo), overlay, fps: fpsEma };
       }
       cooldownUntil = t + COOLDOWN_S;
@@ -363,7 +355,8 @@ export function createDetector(config = {}) {
 
     if (state === 'impacto') {
       const waited = t - goneSince;
-      if (waited < EXIT_CLEAR_S) {
+      const trackFor = cfg.net ? TRACK_NET_S : TRACK_S;
+      if (waited < Math.max(EXIT_CLEAR_S, trackFor)) {
         prevFine = copy(gray);
         return { state, status, event: null, overlay, fps: fpsEma };
       }
@@ -376,6 +369,15 @@ export function createDetector(config = {}) {
         fps: fpsEma || cfg.fps
       });
       overlay.path = collectPoints(t);
+      const swing = readSwing(motionFrames, t, {
+        dist: cfg.dist, trackBall: true, net: cfg.net, smash: cfg.smash,
+        pxPerMeter: cfg.pxPerMeter, aw: cfg.aw, impactT
+      });
+      const clubReady = !!(swing && (swing.ok || swing.reason === 'club'));
+      if (!clubReady && tracked.ballMph == null && waited < 0.55) {
+        prevFine = copy(gray);
+        return { state, status, event: null, overlay, fps: fpsEma };
+      }
       const ev = finishShot(t, tracked);
       prevFine = copy(gray);
       return { state, status, event: ev, overlay, fps: fpsEma };

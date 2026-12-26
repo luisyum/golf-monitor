@@ -1,6 +1,6 @@
 // Guarda una copia completa y coherente de la app para usarla sin conexión.
 // VERSION la escribe `node tools/version.mjs`: es la misma que llevan los ?v= de index.html.
-const VERSION = '4-abc51a9b2067';
+const VERSION = '4-4b0809b36916';
 const CACHE = 'gm-v' + VERSION;
 
 const SCRIPTS = [

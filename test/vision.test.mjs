@@ -78,6 +78,16 @@ test('trackDeparture: dos puntos miden; uno solo no da velocidad; ángulo fuera 
   assert.equal(one.ballMph, null);
   assert.ok(one.launch != null);
 
+  const left = trackDeparture({
+    points: [
+      { x: 70, y: 142, t: 1.03, diam: 10, major: 10, minor: 10, angle: 0.5 },
+      { x: 32, y: 118, t: 1.06, diam: 10, major: 11, minor: 10, angle: 0.5 }
+    ],
+    origin, tLastBall: 1.00, tFirstGone: 1.03, pxPerMeter: 90, fps: 60
+  });
+  assert.ok(left.launch > 0 && left.launch < 60, 'izq ' + left.launch);
+  assert.ok(left.ballMph > 20);
+
   const wild = trackDeparture({
     points: [
       { x: 110, y: 158, t: 1.03, diam: 10 },

@@ -68,10 +68,23 @@ test('detector: un punto no informa velocidad; cero puntos deja ambos null', () 
     assert.ok(r1.shots[0].ballMph > 20);
   } else assert.equal(r1.shots[0].ballMph, null);
 
-  const none = viewSeq({ fps: 30, ballMph: 160, launch: 12, still: 1, after: 0.3 });
+  const none = viewSeq({ fps: 30, ballMph: 160, launch: 12, still: 1, after: 0.7 });
   const r0 = run(none);
   assert.equal(r0.shots.length, 1);
   assert.equal(r0.shots[0].ballMph, null);
+  assert.notEqual(r0.shots[0].clubMph, 70);
+  assert.ok(r0.shots[0].clubMph > 15 && r0.shots[0].clubMph < 150);
+});
+
+test('detector: a 120 fps conserva el vuelo y no inventa 70 mph', () => {
+  const seq = viewSeq({ fps: 120, ballMph: 42, launch: 12, still: 1, after: 0.55 });
+  const { shots } = run(seq);
+  assert.equal(shots.length, 1);
+  if (shots[0].ballMph != null) {
+    assert.ok(Math.abs(shots[0].ballMph - seq.ballMph) / seq.ballMph < 0.15, 'vel ' + shots[0].ballMph);
+    assert.ok(Math.abs(shots[0].launch - seq.launch) <= 4, 'ang ' + shots[0].launch);
+  }
+  assert.notEqual(shots[0].clubMph, 70);
 });
 
 test('detector: camisa, zapato, línea y cielo no son la bola', () => {
@@ -160,9 +173,19 @@ test('detector: persona que cruza no registra; teléfono movido reinicia', () =>
 });
 
 test('detector: modo sin bola registra un swing completo', () => {
-  const seq = viewSeq({ fps: 60, ball: false, still: 0.9, after: 0.5 });
+  const seq = viewSeq({ fps: 60, ball: false, still: 0.9, after: 0.5, clubTravel: 2.4 });
   const { shots } = run(seq, { trackBall: false });
   assert.equal(shots.length, 1);
+  assert.ok(shots[0].clubMph > 15 && shots[0].clubMph < 150);
+  assert.notEqual(shots[0].clubMph, 72);
+});
+
+test('detector: modo sin bola descarta una velocidad de palo no creíble', () => {
+  const seq = viewSeq({ fps: 60, ball: false, still: 0.9, after: 0.55, clubTravel: 1 });
+  const { shots, rejects } = run(seq, { trackBall: false });
+  assert.equal(shots.length, 0);
+  assert.ok(rejects.some((e) => e.reason === 'club'));
+  assert.ok(rejects.every((e) => e.clubMph == null));
 });
 
 test('detector: el mismo pico no se descarta dos veces; cambiar de fuente reinicia el bloqueo', () => {

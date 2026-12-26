@@ -465,13 +465,14 @@ input[type="range"]::-moz-range-thumb { width: 28px; height: 28px; border: 0; bo
 .viewer { position: relative; min-height: 12rem; background: var(--stage); border: 1px solid var(--stage-line); border-radius: 5px; overflow: hidden; }
 .viewer > .cam, .viewer > .stage { position: absolute; inset: 0; aspect-ratio: auto; min-height: 0; max-height: none; border: 0; border-radius: 0; }
 .viewerSel { position: absolute; z-index: 3; left: 8px; right: 8px; top: 6px; display: flex; gap: 4px; }
+.viewer:has(.cam.show) .viewerSel { right: 56px; }
 .viewerSel button { flex: 1; min-height: 44px; border-radius: 5px; background: rgba(16, 36, 28, 0.82); color: #f7f3ea; font-size: 0.75rem; font-weight: 600; }
 .viewerSel button[aria-pressed="true"] { background: #f7f3ea; color: #10241c; }
-.aimStatus { position: absolute; z-index: 3; left: 8px; right: 8px; bottom: 10px; margin: 0; padding: 6px 10px; background: rgba(16, 36, 28, 0.86); color: #f7f3ea; font-size: 0.8125rem; font-weight: 600; border-radius: 4px; }
+.aimStatus { position: absolute; z-index: 3; left: 8px; right: 8px; bottom: 58px; margin: 0; padding: 6px 10px; background: rgba(16, 36, 28, 0.86); color: #f7f3ea; font-size: 0.8125rem; font-weight: 600; border-radius: 4px; }
 .aimStatus .mark { display: inline-block; width: 0.7rem; height: 0.7rem; margin-right: 6px; border: 1.5px dashed #d7c39a; border-radius: 50%; vertical-align: -1px; }
 .aimStatus[data-state="detectada"] .mark, .aimStatus[data-state="lista"] .mark { border-style: solid; }
 .aimStatus[data-state="lista"] .mark { background: #d7c39a; }
-#registerEst { position: absolute; z-index: 4; right: 8px; bottom: 48px; min-height: 44px; padding: 0 12px; }
+#registerEst { position: absolute; z-index: 4; right: 8px; bottom: 96px; min-height: 44px; padding: 0 12px; }
 .hud { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 6px 10px; align-items: center; width: 100%; min-height: 4.75rem; padding: 6px 10px; text-align: left; background: var(--paper-2); border: 1px solid var(--line); border-top: 3px solid var(--green); border-radius: 5px; }
 .hudMain { min-width: 0; display: grid; gap: 4px; }
 .hudTotal { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
@@ -499,7 +500,7 @@ input[type="range"]::-moz-range-thumb { width: 28px; height: 28px; border: 0; bo
 .camtag { top: 10px; left: 10px; display: flex; align-items: center; gap: 6px; padding: 5px 9px; border-radius: 3px; }
 .camtag i { width: 8px; height: 8px; border-radius: 50%; background: var(--stage-flag); }
 .camhint { left: 0; right: 0; bottom: 5px; padding: 5px 12px; font-weight: 500; }
-.cam .tool { position: absolute; top: 4px; right: 4px; color: #f7f3ea; background: rgba(16, 36, 28, 0.72); }
+.cam .tool { position: absolute; top: 4px; right: 4px; z-index: 5; color: #f7f3ea; background: rgba(16, 36, 28, 0.72); }
 
 .stage {
   position: relative;
@@ -524,6 +525,7 @@ input[type="range"]::-moz-range-thumb { width: 28px; height: 28px; border: 0; bo
 .stage .seg span { font-size: 0.75rem; }
 .stageview {
   position: absolute;
+  z-index: 5;
   left: 8px;
   bottom: 8px;
   display: flex;
@@ -1204,52 +1206,52 @@ td:last-child, th:last-child { padding-right: 14px; }
 {
   "imports": {
     "three": "https://cdn.jsdelivr.net/npm/three@0.171.0/build/three.module.min.js",
-    "./js/analytics.js": "./js/analytics.js?v=4-abc51a9b2067",
-    "./js/camera.js": "./js/camera.js?v=4-abc51a9b2067",
-    "./js/catalog.js": "./js/catalog.js?v=4-abc51a9b2067",
-    "./js/charts.js": "./js/charts.js?v=4-abc51a9b2067",
-    "./js/controls.js": "./js/controls.js?v=4-abc51a9b2067",
-    "./js/detector.js": "./js/detector.js?v=4-abc51a9b2067",
-    "./js/field2d.js": "./js/field2d.js?v=4-abc51a9b2067",
-    "./js/flight.js": "./js/flight.js?v=4-abc51a9b2067",
-    "./js/geometry.js": "./js/geometry.js?v=4-abc51a9b2067",
-    "./js/flightview.js": "./js/flightview.js?v=4-abc51a9b2067",
-    "./js/games.js": "./js/games.js?v=4-abc51a9b2067",
-    "./js/i18n.js": "./js/i18n.js?v=4-abc51a9b2067",
-    "./js/markup.js": "./js/markup.js?v=4-abc51a9b2067",
-    "./js/session.js": "./js/session.js?v=4-abc51a9b2067",
-    "./js/sheet.js": "./js/sheet.js?v=4-abc51a9b2067",
-    "./js/storage.js": "./js/storage.js?v=4-abc51a9b2067",
-    "./js/swing.js": "./js/swing.js?v=4-abc51a9b2067",
-    "./js/theme.js": "./js/theme.js?v=4-abc51a9b2067",
-    "./js/units.js": "./js/units.js?v=4-abc51a9b2067",
-    "./js/vision.js": "./js/vision.js?v=4-abc51a9b2067"
+    "./js/analytics.js": "./js/analytics.js?v=4-4b0809b36916",
+    "./js/camera.js": "./js/camera.js?v=4-4b0809b36916",
+    "./js/catalog.js": "./js/catalog.js?v=4-4b0809b36916",
+    "./js/charts.js": "./js/charts.js?v=4-4b0809b36916",
+    "./js/controls.js": "./js/controls.js?v=4-4b0809b36916",
+    "./js/detector.js": "./js/detector.js?v=4-4b0809b36916",
+    "./js/field2d.js": "./js/field2d.js?v=4-4b0809b36916",
+    "./js/flight.js": "./js/flight.js?v=4-4b0809b36916",
+    "./js/geometry.js": "./js/geometry.js?v=4-4b0809b36916",
+    "./js/flightview.js": "./js/flightview.js?v=4-4b0809b36916",
+    "./js/games.js": "./js/games.js?v=4-4b0809b36916",
+    "./js/i18n.js": "./js/i18n.js?v=4-4b0809b36916",
+    "./js/markup.js": "./js/markup.js?v=4-4b0809b36916",
+    "./js/session.js": "./js/session.js?v=4-4b0809b36916",
+    "./js/sheet.js": "./js/sheet.js?v=4-4b0809b36916",
+    "./js/storage.js": "./js/storage.js?v=4-4b0809b36916",
+    "./js/swing.js": "./js/swing.js?v=4-4b0809b36916",
+    "./js/theme.js": "./js/theme.js?v=4-4b0809b36916",
+    "./js/units.js": "./js/units.js?v=4-4b0809b36916",
+    "./js/vision.js": "./js/vision.js?v=4-4b0809b36916"
   }
 }
 </script>
 <!-- Todos los módulos a la vez; si no, el navegador los descubre en cascada. Van después del importmap. -->
-<link rel="modulepreload" href="js/analytics.js?v=4-abc51a9b2067">
-<link rel="modulepreload" href="js/camera.js?v=4-abc51a9b2067">
-<link rel="modulepreload" href="js/catalog.js?v=4-abc51a9b2067">
-<link rel="modulepreload" href="js/charts.js?v=4-abc51a9b2067">
-<link rel="modulepreload" href="js/controls.js?v=4-abc51a9b2067">
-<link rel="modulepreload" href="js/detector.js?v=4-abc51a9b2067">
-<link rel="modulepreload" href="js/field2d.js?v=4-abc51a9b2067">
-<link rel="modulepreload" href="js/flight.js?v=4-abc51a9b2067">
-<link rel="modulepreload" href="js/geometry.js?v=4-abc51a9b2067">
-<link rel="modulepreload" href="js/flightview.js?v=4-abc51a9b2067">
-<link rel="modulepreload" href="js/games.js?v=4-abc51a9b2067">
-<link rel="modulepreload" href="js/i18n.js?v=4-abc51a9b2067">
-<link rel="modulepreload" href="js/markup.js?v=4-abc51a9b2067">
-<link rel="modulepreload" href="js/session.js?v=4-abc51a9b2067">
-<link rel="modulepreload" href="js/sheet.js?v=4-abc51a9b2067">
-<link rel="modulepreload" href="js/storage.js?v=4-abc51a9b2067">
-<link rel="modulepreload" href="js/swing.js?v=4-abc51a9b2067">
-<link rel="modulepreload" href="js/theme.js?v=4-abc51a9b2067">
-<link rel="modulepreload" href="js/units.js?v=4-abc51a9b2067">
-<link rel="modulepreload" href="js/vision.js?v=4-abc51a9b2067">
-<script type="module" src="js/app.js?v=4-abc51a9b2067"></script>
+<link rel="modulepreload" href="js/analytics.js?v=4-4b0809b36916">
+<link rel="modulepreload" href="js/camera.js?v=4-4b0809b36916">
+<link rel="modulepreload" href="js/catalog.js?v=4-4b0809b36916">
+<link rel="modulepreload" href="js/charts.js?v=4-4b0809b36916">
+<link rel="modulepreload" href="js/controls.js?v=4-4b0809b36916">
+<link rel="modulepreload" href="js/detector.js?v=4-4b0809b36916">
+<link rel="modulepreload" href="js/field2d.js?v=4-4b0809b36916">
+<link rel="modulepreload" href="js/flight.js?v=4-4b0809b36916">
+<link rel="modulepreload" href="js/geometry.js?v=4-4b0809b36916">
+<link rel="modulepreload" href="js/flightview.js?v=4-4b0809b36916">
+<link rel="modulepreload" href="js/games.js?v=4-4b0809b36916">
+<link rel="modulepreload" href="js/i18n.js?v=4-4b0809b36916">
+<link rel="modulepreload" href="js/markup.js?v=4-4b0809b36916">
+<link rel="modulepreload" href="js/session.js?v=4-4b0809b36916">
+<link rel="modulepreload" href="js/sheet.js?v=4-4b0809b36916">
+<link rel="modulepreload" href="js/storage.js?v=4-4b0809b36916">
+<link rel="modulepreload" href="js/swing.js?v=4-4b0809b36916">
+<link rel="modulepreload" href="js/theme.js?v=4-4b0809b36916">
+<link rel="modulepreload" href="js/units.js?v=4-4b0809b36916">
+<link rel="modulepreload" href="js/vision.js?v=4-4b0809b36916">
+<script type="module" src="js/app.js?v=4-4b0809b36916"></script>
 <!-- El campo 3D (three.js) se pide cuando la app ya funciona. Mientras llega se usa el dibujo plano. -->
-<script type="module">import("./scene.js?v=4-abc51a9b2067").catch((err) => console.warn('Campo 3D no disponible', err));</script>
+<script type="module">import("./scene.js?v=4-4b0809b36916").catch((err) => console.warn('Campo 3D no disponible', err));</script>
 </body>
 </html>

@@ -90,7 +90,7 @@ export function shotSequence({
   portrait = false, aim = { x: 0.5, y: 0.78 },
   ball = true, leave = true, practice = false, remove = false,
   noise = 3, bg = 78, ballV = 232, seed = 7,
-  extrasAt = null
+  extrasAt = null, clubTravel = 1
 } = {}) {
   if (portrait) { const t = w; w = h; h = t; }
   const ppm = pxPerMeter || (Math.max(w, h) / (2 * dist * Math.tan(32 * Math.PI / 180)));
@@ -110,8 +110,8 @@ export function shotSequence({
       const u = (t - still) / swing;
       const back = u < 0.62;
       const phase = back ? u / 0.62 : (u - 0.62) / 0.38;
-      const cx = back ? ax - 18 - phase * 36 : ax - 54 + phase * 70;
-      const cy = back ? ay - 8 - phase * 50 : ay - 58 + phase * 52;
+      const cx = back ? ax - 18 - phase * 36 * clubTravel : ax - 54 * clubTravel + phase * 70 * clubTravel;
+      const cy = back ? ay - 8 - phase * 50 * clubTravel : ay - 58 * clubTravel + phase * 52 * clubTravel;
       club = { x: cx, y: cy, rx: 28, ry: 7, angle: back ? -0.6 : 0.5, v: 200 };
     }
     let ballNow = null;

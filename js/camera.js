@@ -52,43 +52,35 @@ export function createCamera({
   let halfTried = false;
   let lastStatus = '';
   let rejectUntil = 0;
+  let videoSettled = false;
   let trace = [];
   const beat = { fresh: true, last: 0, gap: Infinity };
 
   const currentAim = () => (blobUrl && videoAim ? videoAim : (aim ? aim() : DEFAULT_AIM));
 
-  function watchFrames() {
-    if (!vid.requestVideoFrameCallback) return;
-    watchId = vid.requestVideoFrameCallback((now, meta) => {
-      beat.gap = now - beat.last;
-      beat.last = now;
-      beat.fresh = true;
-      beat.meta = meta || {};
-      watchFrames();
-    });
-  }
   function pause() {
     running = false;
     cancelAnimationFrame(loop);
-    if (vid.cancelVideoFrameCallback) vid.cancelVideoFrameCallback(watchId);
+    loop = 0;
+    if (watchId && vid.cancelVideoFrameCallback) vid.cancelVideoFrameCallback(watchId);
+    watchId = 0;
   }
   function run() {
     if (running) return;
     running = true;
     Object.assign(beat, { fresh: true, last: 0, gap: Infinity, meta: null });
-    watchFrames();
     const tick = (now) => {
       if (!running) return;
-      if (vid.requestVideoFrameCallback) {
-        loop = requestAnimationFrame(tick);
-        return;
-      }
       loop = requestAnimationFrame(tick);
       if (vid.readyState >= 2) analyze(now / 1000, null);
     };
     if (vid.requestVideoFrameCallback) {
       const onFrame = (now, meta) => {
         if (!running) return;
+        beat.gap = now - beat.last;
+        beat.last = now;
+        beat.fresh = true;
+        beat.meta = meta || {};
         watchId = vid.requestVideoFrameCallback(onFrame);
         analyze(now / 1000, meta);
       };
@@ -96,9 +88,16 @@ export function createCamera({
     } else tick(performance.now());
   }
 
+  function boxSize() {
+    return {
+      boxW: camBox.clientWidth || ov.clientWidth || 0,
+      boxH: camBox.clientHeight || ov.clientHeight || 0
+    };
+  }
+
   function rebuildView() {
-    const boxW = camBox.clientWidth || ov.clientWidth || 320;
-    const boxH = camBox.clientHeight || ov.clientHeight || 240;
+    const { boxW, boxH } = boxSize();
+    if (!boxW || !boxH) return;
     const vw = vid.videoWidth || boxW;
     const vh = vid.videoHeight || boxH;
     const fit = blobUrl ? 'contain' : 'cover';
@@ -153,6 +152,7 @@ export function createCamera({
     needTap = false;
     pausedForTap = false;
     halfTried = false;
+    videoSettled = false;
     detector.reset();
     camBox.classList.remove('show', 'mirror', 'contain');
     onChange();
@@ -174,19 +174,25 @@ export function createCamera({
       say('camInsecure', true);
       return;
     }
-    const tryOpen = (video) => navigator.mediaDevices.getUserMedia({ video, audio: false });
-    const withTimeout = (promise, ms) => Promise.race([
-      promise,
-      new Promise((_, reject) => setTimeout(() => reject(Object.assign(new Error('timeout'), { name: 'AbortError' })), ms))
-    ]);
+    const tryOpen = (video) => {
+      const pending = navigator.mediaDevices.getUserMedia({ video, audio: false });
+      pending.then((opened) => {
+        if (mine !== session) release(opened);
+      }, () => {});
+      return pending;
+    };
     try {
       let opened;
       try {
-        opened = await withTimeout(tryOpen({ facingMode: mode, frameRate: { ideal: 60 }, width: { ideal: 1280 }, height: { ideal: 720 } }), 1200);
+        opened = await tryOpen({ facingMode: mode, frameRate: { ideal: 60 }, width: { ideal: 1280 }, height: { ideal: 720 } });
       } catch (e) {
+        if (mine !== session) return;
+        if (e && (e.name === 'NotAllowedError' || e.name === 'SecurityError' || e.name === 'NotFoundError')) throw e;
         try {
-          opened = await withTimeout(tryOpen({ facingMode: mode }), 1200);
+          opened = await tryOpen({ facingMode: mode });
         } catch (e2) {
+          if (mine !== session) return;
+          if (e2 && (e2.name === 'NotAllowedError' || e2.name === 'SecurityError' || e2.name === 'NotFoundError')) throw e2;
           opened = await tryOpen(true);
         }
       }
@@ -249,10 +255,8 @@ export function createCamera({
     say('videoAnalyzing');
     vid.onended = () => {
       pause();
-      if (needTap) return;
-      const est = detector.estimate;
-      onReject && onReject({ reason: 'video-end', estimate: est, source: 'video' });
-      if (!est) say('videoNoSwing', true);
+      if (needTap || videoSettled) return;
+      say('videoNoSwing', true);
     };
     try {
       await vid.play();
@@ -361,9 +365,12 @@ export function createCamera({
   function analyze(now, meta) {
     if (pausedForTap || (sheetOpen && sheetOpen())) return;
     if (vid.readyState < 2) return;
+    const { boxW, boxH } = boxSize();
+    if (!boxW || !boxH) return;
     if (!view || view.vw !== vid.videoWidth || view.vh !== vid.videoHeight ||
-        view.boxW !== (camBox.clientWidth || view.boxW) || view.boxH !== (camBox.clientHeight || view.boxH)) {
+        view.boxW !== boxW || view.boxH !== boxH) {
       resetAnalysis();
+      if (!view) return;
     }
     const presented = meta && meta.presentedFrames;
     if (presented && lastPresented && presented > lastPresented + 1) skipped += presented - lastPresented - 1;
@@ -401,11 +408,15 @@ export function createCamera({
     if (!out.event) return;
     if (out.event.type === 'reject' || out.event.type === 'reset') {
       detector.reset();
-      rejectUntil = t + 4;
-      if (out.event.type === 'reject') onReject && onReject({ ...out.event, source: stream ? 'camara' : 'video' });
+      rejectUntil = performance.now() / 1000 + 4;
+      if (out.event.type === 'reject') {
+        videoSettled = true;
+        onReject && onReject({ ...out.event, source: stream ? 'camara' : 'video' });
+      }
       return;
     }
     if (out.event.type === 'shot') {
+      videoSettled = true;
       onSwing({
         ...out.event,
         source: stream ? 'camara' : 'video'
@@ -449,7 +460,12 @@ export function createCamera({
   });
 
   if (typeof ResizeObserver !== 'undefined') {
-    new ResizeObserver(() => { if (camBox.classList.contains('show')) resetAnalysis(); }).observe(camBox);
+    new ResizeObserver(() => {
+      if (!camBox.classList.contains('show')) return;
+      const { boxW, boxH } = boxSize();
+      if (!boxW || !boxH) return;
+      resetAnalysis();
+    }).observe(camBox);
   }
 
   return {

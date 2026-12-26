@@ -298,7 +298,7 @@ export function trackDeparture({ points, origin, tLastBall, tFirstGone, pxPerMet
 
   if (good.length === 1) {
     const p = good[0];
-    const launch = Math.atan2(p.dy, Math.abs(p.dx) < 1e-6 ? 1e-6 : p.dx) * 180 / Math.PI;
+    const launch = Math.atan2(p.dy, Math.abs(p.dx) < 1e-6 ? 1e-6 : Math.abs(p.dx)) * 180 / Math.PI;
     if (launch >= 0 && launch <= 60) out.launch = launch;
     out.used = 1;
     return out;
@@ -330,7 +330,7 @@ export function trackDeparture({ points, origin, tLastBall, tFirstGone, pxPerMet
   const dt = Math.max(1 / 240, b.t - a.t);
   const distM = Math.hypot(b.x - a.x, b.y - a.y) / Math.max(1, pxPerMeter);
   const mph = distM / dt * MS_TO_MPH;
-  const launch = Math.atan2(a.y - b.y, Math.abs(b.x - a.x) < 1e-6 ? 1e-6 : (b.x - a.x)) * 180 / Math.PI;
+  const launch = Math.atan2(a.y - b.y, Math.abs(b.x - a.x) < 1e-6 ? 1e-6 : Math.abs(b.x - a.x)) * 180 / Math.PI;
   if (launch >= 0 && launch <= 60) out.launch = launch;
 
   // Instantes de impacto extrapolado.
